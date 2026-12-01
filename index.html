@@ -1,0 +1,1489 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flowline Bug Hunt – אימון בדיקות תוכנה</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&family=Heebo:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f7f5f1; --surface:#ffffff; --ink:#14161a; --muted:#666a72; --line:#e3dfd8;
+  --brand:#17443a; --brand-ink:#ffffff; --sale:#c8372d;
+  --lab:#4b3fd9; --lab-soft:#eeecff; --lab-ink:#ffffff;
+  --ok:#1b7f55; --ok-soft:#e3f5ec; --bad:#c0302a; --bad-soft:#fdebe9; --warn:#a86a0a; --warn-soft:#fff3dc;
+  --radius:10px; --hud-h:56px;
+  --font-display:'Archivo','Arial Narrow',Arial,sans-serif;
+  --font-body:'Heebo','Segoe UI',Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.5;padding-top:var(--hud-h);-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--lab);outline-offset:2px}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---------- training layer (HUD, popups, gate) ---------- */
+#hud{position:fixed;inset:0 0 auto 0;z-index:1000;min-height:var(--hud-h);background:#16132e;color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 16px;font-size:14px}
+#hud .brand{font-family:var(--font-display);font-weight:800;letter-spacing:.06em;font-size:13px;background:var(--lab);padding:4px 10px;border-radius:6px}
+#hud .lvl{font-weight:700}
+#hud .lvl small{font-weight:400;opacity:.8;margin-inline-start:6px}
+.dots{display:flex;gap:5px;align-items:center}
+.dots i{width:11px;height:11px;border-radius:50%;background:#3b3763;border:2px solid #5d57a0;display:block}
+.dots i.on{background:#5be3a4;border-color:#5be3a4}
+.dots i.pend{background:#ffd27a;border-color:#ffd27a}
+#hud .cnt{font-variant-numeric:tabular-nums;opacity:.9}
+#hud .sp{flex:1}
+.hbtn{background:#ffffff1a;border:1px solid #ffffff40;color:#fff;border-radius:8px;padding:5px 12px;font-size:14px}
+.hbtn:hover{background:#ffffff33}
+.hbtn.primary{background:#5be3a4;color:#0c2b1e;border-color:#5be3a4;font-weight:700;animation:pulse 1.6s infinite}
+.chip{display:inline-flex;gap:6px;align-items:center;font-size:12px;background:#ffffff14;border-radius:99px;padding:3px 10px}
+.chip.cloud{color:#9af0c8}.chip.local{color:#ffd27a}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 #5be3a477}50%{box-shadow:0 0 0 8px #5be3a400}}
+
+#gate{position:fixed;inset:0;z-index:900;background:var(--bg);display:grid;place-items:center;padding:20px;overflow:auto;
+  background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:48px 48px}
+.gate-card{width:min(440px,100%);background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:32px 28px;box-shadow:0 20px 60px #14161a1a}
+.gate-card .wm{font-family:var(--font-display);font-weight:800;font-size:34px;letter-spacing:.14em;margin:0;direction:ltr;text-align:center}
+.gate-card .sub{text-align:center;color:var(--lab);font-weight:700;margin:2px 0 18px;letter-spacing:.04em}
+.gate-card p{color:var(--muted);margin:0 0 16px;font-size:15px}
+.gate-card label{display:block;font-weight:700;margin-bottom:6px}
+.gate-card input{width:100%;padding:12px 14px;border:1.5px solid #bdb8ae;border-radius:10px;background:#fff;font-size:16px}
+.gate-card input:focus{border-color:var(--lab)}
+.gate-card .err{color:var(--bad);min-height:22px;font-size:14px;margin:6px 0 4px}
+.btn-lab{width:100%;background:var(--lab);color:var(--lab-ink);border:0;border-radius:10px;padding:13px 18px;font-weight:700;font-size:16px}
+.btn-lab:hover{background:#3c32b8}
+.gate-note{display:flex;gap:8px;background:var(--lab-soft);border-radius:10px;padding:10px 12px;font-size:13px;color:#2c2680;margin-top:16px}
+.gate-admin{margin-top:12px;text-align:center}
+.linkbtn{background:none;border:0;color:var(--lab);text-decoration:underline;padding:4px;font-size:14px}
+
+#modal{position:fixed;inset:0;z-index:3000}
+.backdrop{position:absolute;inset:0;background:#0e0c24b8;display:grid;place-items:center;padding:16px;overflow:auto}
+.dlg{width:min(560px,100%);max-height:calc(100vh - 32px);overflow:auto;background:#fff;color:var(--ink);border-radius:16px;box-shadow:0 30px 80px #0008;padding:24px 24px 20px;position:relative;animation:pop .22s ease-out}
+.dlg.wide{width:min(860px,100%)}
+@keyframes pop{from{transform:translateY(10px) scale(.98);opacity:0}to{transform:none;opacity:1}}
+.dlg h2{margin:0 0 4px;font-size:22px;line-height:1.25}
+.dlg .tag{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.04em;background:var(--lab-soft);color:var(--lab);border-radius:99px;padding:3px 10px;margin-bottom:10px}
+.dlg .tag.ok{background:var(--ok-soft);color:var(--ok)}
+.dlg .x{position:absolute;inset-block-start:12px;inset-inline-end:12px;width:34px;height:34px;border-radius:50%;border:0;background:#f0eef8;font-size:18px;line-height:1}
+.dlg .lead{color:var(--muted);margin:0 0 14px}
+.q{border:0;padding:0;margin:14px 0 0}
+.q legend{font-weight:700;padding:0;margin-bottom:8px}
+.opts{display:grid;gap:8px}
+.opt{display:flex;align-items:center;gap:10px;text-align:start;background:#faf9fd;border:1.5px solid #d9d5ee;border-radius:10px;padding:10px 12px}
+.opt:hover:not(:disabled){border-color:var(--lab);background:var(--lab-soft)}
+.opt .mk{width:18px;height:18px;border-radius:50%;border:2px solid #9b95cf;flex:none;display:grid;place-items:center;font-size:11px;font-weight:800;color:#fff}
+.opt.sel{border-color:var(--lab);background:var(--lab-soft)}
+.opt.sel .mk{background:var(--lab);border-color:var(--lab)}
+.opt.good{border-color:var(--ok);background:var(--ok-soft)}
+.opt.good .mk{background:var(--ok);border-color:var(--ok)}
+.opt.bad{border-color:var(--bad);background:var(--bad-soft)}
+.opt.bad .mk{background:var(--bad);border-color:var(--bad)}
+.opt:disabled{cursor:default}
+.opt .why{display:block;margin-top:4px;font-size:13px;font-weight:400;color:var(--bad);line-height:1.4}
+.pill.lowc{color:#dcd8cf;border-color:#ebe7df}
+.heart.misaligned{width:34px;margin-top:20px;height:36px}
+.cnt-b.misplaced{top:10px;right:10px;width:22px;height:22px;background:var(--sale);font-size:12px}
+.lp.overlap{transform:translate(-120px,-22px);background:#fff;padding:2px 6px;position:relative;z-index:2}
+.card-media.stretch svg{transform:scale(1.7,.7)}
+.card-media.stretch:hover svg{transform:scale(1.7,.7)}
+.acard{border:1px solid #e0dcf2;border-radius:14px;padding:14px 16px;margin:12px 0;background:#fff}
+.acard h3{margin:0;font-size:18px;display:flex;gap:10px;flex-wrap:wrap;align-items:baseline}
+.acard h3 small{font-weight:400;color:var(--muted);font-size:13px}
+.abar{height:10px;border-radius:99px;background:#ecebf6;overflow:hidden;margin:10px 0 6px}
+.abar i{display:block;height:100%;background:var(--lab)}
+.arow{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:#44434f}
+.alist{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.alist li{background:#faf9fd;border-radius:8px;padding:8px 10px;font-size:14px}
+.alist small{display:block;color:var(--muted)}
+.acard details{margin-top:10px}.acard summary{cursor:pointer;font-weight:600;color:var(--lab)}
+.fb{min-height:24px;margin:12px 0 0;font-weight:700}
+.fb.bad{color:var(--bad)}.fb.ok{color:var(--ok)}
+.dlg .row{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.dlg .row .btn-lab{width:auto;flex:1}
+.btn-ghost{background:#fff;border:1.5px solid #cfcbe6;border-radius:10px;padding:12px 16px;font-weight:700}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;background:#f6f5fc;border-radius:10px;padding:12px 14px;margin:10px 0}
+.kv dt{font-weight:700;color:var(--lab)}.kv dd{margin:0}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}
+.stat{background:#f6f5fc;border-radius:12px;padding:12px;text-align:center}
+.stat b{display:block;font-size:26px;font-family:var(--font-display);color:var(--lab)}
+.stat span{font-size:13px;color:var(--muted)}
+table.adm{width:100%;border-collapse:collapse;font-size:14px}
+table.adm th,table.adm td{padding:8px 10px;border-bottom:1px solid #e6e3f3;text-align:start}
+table.adm td.ltr{direction:ltr;text-align:left}
+table.adm th{background:#f6f5fc;position:sticky;top:0}
+.loglist{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+.loglist li{background:#f6f5fc;border-radius:10px;padding:10px 12px;display:flex;gap:10px;align-items:flex-start}
+.loglist .ico{font-size:18px}
+.loglist small{color:var(--muted);display:block}
+
+/* markers on bugs the player has already found */
+.bug-found{outline:3px dashed #1b7f55!important;outline-offset:3px;position:relative}
+.bug-pending{outline:3px dashed #d99a1a!important;outline-offset:3px}
+.flash{animation:flash .9s 2}
+@keyframes flash{0%,100%{box-shadow:none}50%{box-shadow:0 0 0 6px #c0302a88}}
+
+/* ---------- crash overlay ---------- */
+#crash{position:fixed;inset:var(--hud-h) 0 0 0;z-index:2000;display:grid;place-items:center;padding:20px;direction:ltr;text-align:left}
+#crash.error{background:#1b1b1f;color:#f3f3f3;font-family:ui-monospace,Menlo,Consolas,monospace}
+#crash.blank{background:#fff;color:#999;font-family:Arial,sans-serif}
+#crash.freeze{background:#ffffffd9;color:#333;font-family:Arial,sans-serif;backdrop-filter:blur(2px)}
+#crash.http{background:#fff;color:#222;font-family:Arial,sans-serif;text-align:center}
+.cbox{max-width:720px;width:100%}
+.cbox h3{margin:0 0 8px;font-size:20px;color:#ff6b6b}
+.cbox pre{background:#2a2a30;border-radius:8px;padding:14px;overflow:auto;white-space:pre-wrap;margin:0 0 14px;font-size:14px}
+.cbox button{background:#3a3a44;border:1px solid #55555f;color:#fff;border-radius:6px;padding:8px 14px}
+#crash.http h1{font-size:44px;margin:0 0 6px}
+.spin{width:44px;height:44px;border:5px solid #ccc;border-top-color:#555;border-radius:50%;animation:spin 1s linear infinite;margin:0 auto 14px}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ---------- the store (Flowline) ---------- */
+#store{direction:ltr;text-align:left;min-height:100vh;font-family:var(--font-body)}
+.annc{background:var(--brand);color:#fff;text-align:center;font-size:13px;padding:8px 12px;letter-spacing:.03em}
+.annc span{display:inline-block}
+header.top{position:sticky;top:var(--hud-h);z-index:50;background:var(--bg);border-bottom:1px solid var(--line);display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;padding:0 24px;height:64px}
+.logo{font-family:var(--font-display);font-weight:800;font-size:24px;letter-spacing:.2em;background:none;border:0;padding:0}
+nav.main{display:flex;gap:22px}
+.navitem{position:relative}
+.menu{display:none;position:absolute;top:100%;left:-14px;min-width:200px;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 14px 40px #14161a26;padding:8px;z-index:60}
+.menu::before{content:'';position:absolute;top:-6px;left:28px;width:10px;height:10px;background:#fff;border-left:1px solid var(--line);border-top:1px solid var(--line);transform:rotate(45deg)}
+.navitem:hover .menu,.navitem:focus-within .menu,.menu.open{display:block}
+nav.quiet .menu{display:none!important}
+nav.main .menu button{display:block;width:100%;text-align:left;padding:9px 12px;border-radius:6px;font-size:14px;border-bottom:0}
+nav.main .menu button:first-child{font-weight:700;border-bottom:1px solid var(--line);border-radius:6px 6px 0 0;margin-bottom:4px}
+nav.main .menu button:hover{background:var(--bg)}
+nav.main button{background:none;border:0;padding:6px 0;font-weight:500;font-size:15px;border-bottom:2px solid transparent}
+nav.main button:hover{border-color:var(--ink)}
+.icons{display:flex;justify-content:flex-end;gap:6px}
+.ibtn{position:relative;width:42px;height:42px;display:grid;place-items:center;background:none;border:0;border-radius:50%}
+.ibtn:hover{background:#0000000d}
+.ibtn svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.cnt-b{position:absolute;top:3px;right:1px;min-width:18px;height:18px;border-radius:9px;background:var(--ink);color:#fff;font-size:11px;display:grid;place-items:center;padding:0 4px;font-weight:700}
+.searchbar{border-bottom:1px solid var(--line);background:#fff;padding:14px 24px}
+.searchbar input{width:100%;max-width:640px;display:block;margin:0 auto;border:0;border-bottom:2px solid var(--ink);padding:10px 4px;background:transparent;font-size:18px;outline:none}
+#sr{max-width:640px;margin:8px auto 0;display:grid;gap:4px}
+#sr button{background:none;border:0;text-align:left;padding:8px 4px;border-radius:6px}
+#sr button:hover{background:var(--bg)}
+
+.hero{position:relative;min-height:520px;display:grid;align-items:end;padding:48px 24px;background:linear-gradient(135deg,#e9e2d3 0%,#cfd8cf 55%,#9fb7a6 100%);overflow:hidden}
+.hero svg.art{position:absolute;inset:0;width:100%;height:100%}
+.hero .copy{position:relative;max-width:560px}
+.hero h1{font-family:var(--font-display);font-weight:800;font-size:clamp(40px,7vw,84px);line-height:.95;margin:0 0 14px;letter-spacing:-.01em;text-transform:uppercase}
+.hero p{font-size:18px;margin:0 0 22px;max-width:420px}
+.btn{display:inline-block;background:var(--ink);color:#fff;border:0;border-radius:2px;padding:14px 30px;font-weight:700;letter-spacing:.06em;font-size:14px;text-transform:uppercase}
+.btn:hover{background:#000}
+.btn.brand{background:var(--brand)}.btn.brand:hover{background:#0f2f28}
+.btn.line{background:transparent;color:var(--ink);border:1.5px solid var(--ink)}
+.btn.block{display:block;width:100%}
+.section{scroll-margin-top:calc(var(--hud-h) + 70px);padding:56px 24px;max-width:1280px;margin:0 auto}
+.section h2{font-family:var(--font-display);font-weight:800;font-size:30px;letter-spacing:.02em;text-transform:uppercase;margin:0 0 6px}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:center;margin:18px 0 24px}
+.toolbar .grp{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.toolbar .lbl{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.pill{background:transparent;border:1.5px solid var(--line);border-radius:99px;padding:6px 14px;font-size:14px}
+.pill:hover{border-color:var(--ink)}
+.pill.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:28px 18px}
+.card{position:relative}
+.card-media{position:relative;display:block;background:#ece8e1;border-radius:4px;aspect-ratio:4/5;overflow:hidden;cursor:pointer}
+.card-media svg{width:100%;height:100%;display:block;transition:transform .4s}
+.card-media:hover svg{transform:scale(1.04)}
+.badge{position:absolute;top:10px;left:10px;background:#fff;color:var(--ink);font-size:11px;font-weight:800;letter-spacing:.1em;padding:4px 9px;border-radius:2px;font-family:var(--font-display)}
+.badge.overlap{top:-4px;left:0;background:var(--sale);color:#fff;padding:7px 36px 7px 12px;font-size:14px;z-index:2;transform:rotate(-2deg)}
+.card-info{position:relative;padding-top:12px;display:flex;justify-content:space-between;gap:10px}
+.card-info .nm{font-weight:500;background:none;border:0;padding:0;text-align:left}
+.card-info .nm:hover{text-decoration:underline}
+.card-info .pr{font-weight:700;white-space:nowrap}
+.card .meta{font-size:13px;color:var(--muted)}
+.empty{padding:40px 0;color:var(--muted)}
+
+.pdp{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:48px;padding:32px 24px 64px;max-width:1180px;margin:0 auto}
+.pdp .gallery{background:#ece8e1;border-radius:4px;aspect-ratio:4/5;overflow:hidden}
+.pdp .gallery svg{width:100%;height:100%;display:block}
+.crumb{background:none;border:0;padding:0 0 16px;font-size:14px;color:var(--muted)}
+.crumb:hover{color:var(--ink);text-decoration:underline}
+.pdp h1{font-family:var(--font-display);font-weight:800;font-size:34px;margin:0 0 6px;line-height:1.1}
+.pdp .price{font-size:22px;font-weight:700;margin:0 0 18px;display:inline-block}
+.pdp h3{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:22px 0 10px;font-weight:600}
+.swatches{display:flex;gap:10px}
+.sw{width:36px;height:36px;border-radius:50%;border:2px solid transparent;padding:3px;background:none}
+.sw i{display:block;width:100%;height:100%;border-radius:50%;border:1px solid #0002}
+.sw.on{border-color:var(--ink)}
+.sizes{display:flex;gap:8px;flex-wrap:wrap}
+.size{min-width:52px;padding:11px 12px;background:#fff;border:1.5px solid var(--line);border-radius:2px;font-weight:500}
+.size:hover{border-color:var(--ink)}
+.size.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.add-row{display:flex;gap:10px;margin-top:26px}
+.add-row .btn{flex:1}
+.heart{width:50px;border:1.5px solid var(--ink);background:#fff;border-radius:2px;display:grid;place-items:center}
+.heart svg{width:22px;height:22px;stroke:var(--ink);fill:none;stroke-width:1.8}
+.heart.on svg{fill:var(--sale);stroke:var(--sale)}
+.msg{min-height:22px;margin-top:10px;font-size:14px}
+.msg.err{color:var(--bad)}.msg.ok{color:var(--ok)}
+.pdp details{border-top:1px solid var(--line);padding:14px 0}
+.pdp details:last-of-type{border-bottom:1px solid var(--line)}
+.pdp summary{font-weight:600;cursor:pointer}
+.pdp details p{color:var(--muted);margin:8px 0 0}
+
+.bagpage{max-width:1100px;margin:0 auto;padding:36px 24px 64px;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:44px}
+.bagpage h1{font-family:var(--font-display);font-weight:800;font-size:30px;text-transform:uppercase;margin:0 0 18px;grid-column:1/-1}
+.line-item{display:grid;grid-template-columns:96px 1fr auto;gap:16px;padding:16px 0;border-bottom:1px solid var(--line)}
+.line-item .th{background:#ece8e1;border-radius:4px;aspect-ratio:4/5;overflow:hidden}
+.line-item .th svg{width:100%;height:100%;display:block}
+.line-item .nm{font-weight:600}
+.line-item .opt-t{font-size:13px;color:var(--muted)}
+.qty{display:inline-flex;align-items:center;border:1.5px solid var(--line);border-radius:2px;margin-top:10px}
+.qty button{width:36px;height:36px;background:none;border:0;font-size:18px}
+.qty button:hover{background:#0000000d}
+.qty span{min-width:30px;text-align:center;font-variant-numeric:tabular-nums}
+.rm{background:none;border:0;color:var(--muted);text-decoration:underline;font-size:13px;padding:4px 0;margin-inline-start:14px}
+.line-item .lp{font-weight:700;text-align:right}
+.summary{background:#fff;border:1px solid var(--line);border-radius:4px;padding:22px;align-self:start}
+.summary h2{font-size:14px;letter-spacing:.1em;text-transform:uppercase;margin:0 0 14px}
+.srow{display:flex;justify-content:space-between;padding:6px 0;font-variant-numeric:tabular-nums}
+.srow.total{border-top:1px solid var(--line);margin-top:8px;padding-top:12px;font-weight:800;font-size:18px}
+/* features that exist only from a given level on */
+#store:not([data-f~="sort"]) .toolbar{display:none}
+#store:not([data-f~="bagctl"]) .qty button,#store:not([data-f~="bagctl"]) .rm,#store:not([data-f~="bagctl"]) .promo-box{display:none}
+#store:not([data-f~="nav"]) nav.main{visibility:hidden}
+#store:not([data-f~="checkout"]) .cta-checkout{display:none}
+#store:not([data-f~="badges"]) .cnt-b,#store:not([data-f~="badges"]) .badge{display:none}
+.news{background:#effaf4;border:1px solid #bfe6d1;border-radius:10px;padding:10px 14px;margin:12px 0}
+.news b{color:var(--ok)}.news ul{margin:6px 0 0;padding-inline-start:20px}.news li{margin:2px 0}
+.variant{background:var(--warn-soft);border:1px solid #f0d49a;color:#6b4300;border-radius:10px;padding:8px 12px;margin:10px 0;font-size:14px}
+.promo{display:flex;gap:8px;margin:14px 0 4px}
+.promo input,.fld input{flex:1;border:1.5px solid #c9c4b8;border-radius:2px;padding:10px 12px;background:#fff;min-width:0}
+.promo button{background:var(--ink);color:#fff;border:0;border-radius:2px;padding:0 16px;font-weight:600}
+.hint-s{font-size:12px;color:var(--muted)}
+.form{display:grid;gap:12px}
+.fld label{display:block;font-size:13px;font-weight:600;margin-bottom:4px}
+.fld input{width:100%}
+.ok-big{text-align:center;padding:80px 24px;max-width:560px;margin:0 auto}
+.ok-big h1{font-family:var(--font-display);font-weight:800;text-transform:uppercase;font-size:34px;margin:0 0 10px}
+
+.values{background:#fff;border-block:1px solid var(--line)}
+.values .in{max-width:1280px;margin:0 auto;padding:30px 24px;display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.values h4{margin:0 0 4px;font-family:var(--font-display);text-transform:uppercase;letter-spacing:.06em}
+.values p{margin:0;color:var(--muted);font-size:14px}
+footer.ft{background:#101214;color:#d9d6cf;padding:48px 24px 28px}
+footer.ft .in{max-width:1280px;margin:0 auto;display:grid;grid-template-columns:1.4fr repeat(3,1fr);gap:32px}
+footer.ft h5{margin:0 0 10px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#fff}
+footer.ft a{display:block;color:#b9b5ac;font-size:14px;padding:3px 0;text-decoration:none}
+.nl{display:flex;gap:0;margin-top:10px}
+.nl input{flex:1;min-width:0;border:1px solid #444;background:#1b1e21;color:#fff;padding:11px 12px;border-radius:2px 0 0 2px}
+.nl button{background:#fff;color:#111;border:0;padding:0 18px;font-weight:700;border-radius:0 2px 2px 0}
+.nlmsg{min-height:20px;font-size:13px;margin-top:6px}
+.copy-r{max-width:1280px;margin:30px auto 0;font-size:12px;color:#8d8a83;border-top:1px solid #2a2d31;padding-top:16px}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#14161a;color:#fff;padding:10px 18px;border-radius:99px;z-index:2500;font-size:14px;direction:ltr}
+
+@media (max-width:820px){
+  header.top{padding:6px 12px;height:auto;grid-template-columns:1fr auto;grid-template-areas:"logo icons" "nav nav"}
+  .logo{font-size:20px;grid-area:logo;justify-self:start}
+  .icons{grid-area:icons}
+  nav.main{grid-area:nav;gap:18px}
+  nav.main .menu{left:0}
+  .pdp,.bagpage{grid-template-columns:1fr;gap:24px}
+  footer.ft .in{grid-template-columns:1fr 1fr}
+  .values .in{grid-template-columns:1fr}
+  .section{padding:36px 14px}
+  .hero{min-height:420px;padding:32px 16px}
+  .searchbar{padding:12px 14px}
+}
+@media (max-width:520px){
+  #hud{padding:8px 10px;gap:6px 8px}
+  .dlg{padding:20px 16px 16px}
+  .stats{grid-template-columns:1fr}
+  .line-item{grid-template-columns:72px 1fr}
+  .line-item .lp{grid-column:2;text-align:left}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none!important;transition:none!important}
+  html{scroll-behavior:auto}
+}
+</style>
+</head>
+<body>
+
+<div id="hud" hidden></div>
+
+<div id="gate">
+  <form class="gate-card" id="gateForm" novalidate>
+    <h1 class="wm">FLOWLINE</h1>
+    <div class="sub">Bug Hunt · אימון בדיקות תוכנה</div>
+    <p>לפניך חנות בגדי ספורט עם באגים מוטמעים. עברי שלב אחרי שלב ומצאי את כולם. כדי להתחיל, הזיני את השם שלך. אם כבר התחלת, הזיני את אותו שם בדיוק ותמשיכי מהשלב שבו עצרת.</p>
+    <label for="gmail">השם שלך</label>
+    <input id="gmail" type="text" autocomplete="name" maxlength="30" placeholder="למשל: נועה כהן" required>
+    <div class="err" id="gateErr" role="alert"></div>
+    <button class="btn-lab" type="submit">כניסה</button>
+    <div class="gate-note"><span aria-hidden="true">🔒</span><span>השם נשמר כדי שאפשר יהיה להמשיך מאותו שלב וכדי שהמדריכה תוכל לעקוב אחרי ההתקדמות שלך (שלב, באגים שנמצאו, תשובות ורמזים).</span></div>
+  </form>
+</div>
+
+<div id="store" hidden lang="en" dir="ltr"></div>
+<div id="crash" hidden></div>
+<div id="modal" hidden></div>
+<div id="toast" hidden role="status"></div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- tiny DOM helper (user-supplied text always goes through textContent) ---------- */
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const k in (attrs || {})) {
+    const v = attrs[k];
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k === 'text') e.textContent = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat()) {
+    if (kid == null || kid === false) continue;
+    e.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  }
+  return e;
+}
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+/* ---------- catalogue ---------- */
+const COLORS = { Black: '#1d1f22', Sand: '#cdb99a', Sage: '#8fa68c', Clay: '#c4684d' };
+const SIZES = ['XS', 'S', 'M', 'L', 'XL'];
+const PRODUCTS = [
+  { id: 'p1', name: 'Glide High-Rise Legging', price: 98, type: 'legging', color: 'Black', g: 'Women', c: 'Pants' },
+  { id: 'p2', name: 'Summit Zip Hoodie', price: 128, type: 'hoodie', color: 'Sage', g: 'Men', c: 'Jackets' },
+  { id: 'p3', name: 'Pacer Run Tee', price: 48, type: 'tee', color: 'Sand', g: 'Men', c: 'Tops' },
+  { id: 'p4', name: 'Drift 7" Short', price: 58, type: 'short', color: 'Black', g: 'Men', c: 'Pants' },
+  { id: 'p5', name: 'Haven Rain Jacket', price: 148, type: 'jacket', color: 'Clay', g: 'Women', c: 'Jackets' },
+  { id: 'p6', name: 'Cove Everyday Tote', price: 68, type: 'tote', color: 'Sand', g: 'All', c: 'Accessories' },
+  { id: 'p7', name: 'Align Sports Bra', price: 58, type: 'bra', color: 'Clay', g: 'Women', c: 'Tops' },
+  { id: 'p8', name: 'Flow Tank', price: 44, type: 'tank', color: 'Sage', g: 'Women', c: 'Tops' },
+  { id: 'p9', name: 'Studio Jogger', price: 88, type: 'jogger', color: 'Sand', g: 'Women', c: 'Pants' },
+  { id: 'p10', name: 'Aero Run Shoe', price: 138, type: 'shoe', color: 'Sage', g: 'Women', c: 'Shoes' },
+  { id: 'p11', name: 'Loft Long-Sleeve', price: 64, type: 'longsleeve', color: 'Black', g: 'Women', c: 'Tops' },
+  { id: 'p12', name: 'Stride Jogger', price: 98, type: 'jogger', color: 'Black', g: 'Men', c: 'Pants' },
+  { id: 'p13', name: 'Terrain Trail Shoe', price: 148, type: 'shoe', color: 'Clay', g: 'Men', c: 'Shoes' },
+  { id: 'p14', name: 'Core Long-Sleeve', price: 62, type: 'longsleeve', color: 'Sand', g: 'Men', c: 'Tops' },
+  { id: 'p15', name: 'Vent Training Tank', price: 42, type: 'tank', color: 'Black', g: 'Men', c: 'Tops' },
+  { id: 'p16', name: 'Pulse Run Cap', price: 34, type: 'cap', color: 'Sage', g: 'All', c: 'Accessories' },
+  { id: 'p17', name: 'Stride Crew Socks', price: 24, type: 'socks', color: 'Sand', g: 'All', c: 'Accessories' },
+  { id: 'p18', name: 'Cloud Walk Sneaker', price: 118, type: 'shoe', color: 'Sand', g: 'Women', c: 'Shoes' },
+  { id: 'p19', name: 'Velocity Sneaker', price: 128, type: 'shoe', color: 'Black', g: 'Men', c: 'Shoes' },
+  { id: 'p20', name: 'Wide-Leg Studio Pant', price: 108, type: 'jogger', color: 'Black', g: 'Women', c: 'Pants' },
+  { id: 'p21', name: 'Breeze Windbreaker', price: 118, type: 'jacket', color: 'Sage', g: 'Men', c: 'Jackets' },
+  { id: 'p22', name: 'Peak Fleece Pullover', price: 112, type: 'hoodie', color: 'Sand', g: 'Women', c: 'Jackets' },
+];
+const NAV_CATS = ['Tops', 'Pants', 'Jackets', 'Shoes', 'Accessories'];
+const metaOf = p => p.g === 'All' ? p.c : p.g + ' · ' + p.c;
+const sizesFor = p => p.type === 'shoe' ? ['6', '7', '8', '9', '10', '11'] : (p.type === 'tote' || p.type === 'cap') ? ['One size'] : p.type === 'socks' ? ['S/M', 'L/XL'] : SIZES;
+const PBY = Object.fromEntries(PRODUCTS.map(p => [p.id, p]));
+const SHIPPING = 8;
+
+function shade(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  const c = v => Math.max(0, Math.min(255, v + amt));
+  return '#' + [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(v => c(v).toString(16).padStart(2, '0')).join('');
+}
+function garment(type, colorName, label) {
+  const c = COLORS[colorName] || COLORS.Black, d = shade(c, -26), l = shade(c, 22);
+  let b = '';
+  if (type === 'tee') b = `<path d="M62 44 L88 34 Q100 50 112 34 L138 44 L178 76 L158 102 L140 90 L140 204 L60 204 L60 90 L42 102 L22 76 Z" fill="${c}"/><path d="M88 34 Q100 50 112 34" fill="none" stroke="${d}" stroke-width="3"/>`;
+  else if (type === 'hoodie') b = `<path d="M62 50 L88 38 Q100 54 112 38 L138 50 L182 156 L158 166 L140 108 L140 208 L60 208 L60 108 L42 166 L18 156 Z" fill="${c}"/><path d="M80 40 Q100 4 120 40 Q100 66 80 40Z" fill="${d}"/><path d="M100 60 V208" stroke="${l}" stroke-width="2.5"/><rect x="72" y="164" width="56" height="22" rx="4" fill="${d}" opacity=".55"/>`;
+  else if (type === 'legging') b = `<path d="M62 30 H138 L148 72 L130 218 H104 L100 96 L96 218 H70 L52 72 Z" fill="${c}"/><rect x="62" y="30" width="76" height="14" fill="${d}"/><path d="M100 44 V96" stroke="${d}" stroke-width="2"/>`;
+  else if (type === 'short') b = `<path d="M60 56 H140 L154 156 H106 L100 106 L94 156 H46 Z" fill="${c}"/><rect x="60" y="56" width="80" height="13" fill="${d}"/><path d="M100 69 V106" stroke="${d}" stroke-width="2"/>`;
+  else if (type === 'jacket') b = `<path d="M60 52 L86 38 L100 50 L114 38 L140 52 L184 160 L160 170 L142 116 L142 214 L58 214 L58 116 L40 170 L16 160 Z" fill="${c}"/><path d="M86 38 L100 80 L114 38 L100 50Z" fill="${d}"/><path d="M100 50 V214" stroke="${l}" stroke-width="2.5"/><rect x="66" y="150" width="26" height="4" fill="${d}"/><rect x="108" y="150" width="26" height="4" fill="${d}"/>`;
+  else if (type === 'tank') b = `<path d="M76 34 L90 34 Q100 62 110 34 L124 34 L134 74 L140 206 L60 206 L66 74 Z" fill="${c}"/><path d="M90 34 Q100 62 110 34" fill="none" stroke="${d}" stroke-width="3"/>`;
+  else if (type === 'longsleeve') b = `<path d="M62 44 L88 34 Q100 50 112 34 L138 44 L184 164 L162 172 L140 100 L140 204 L60 204 L60 100 L38 172 L16 164 Z" fill="${c}"/><path d="M88 34 Q100 50 112 34" fill="none" stroke="${d}" stroke-width="3"/><rect x="16" y="160" width="22" height="6" transform="rotate(-20 16 160)" fill="${d}" opacity=".5"/>`;
+  else if (type === 'bra') b = `<path d="M76 48 L68 20 M124 48 L132 20" stroke="${d}" stroke-width="7" stroke-linecap="round" fill="none"/><path d="M60 78 Q60 52 86 48 Q100 72 114 48 Q140 52 140 78 Q140 122 100 128 Q60 122 60 78 Z" fill="${c}"/><path d="M62 116 Q100 138 138 116 V136 Q100 154 62 136Z" fill="${d}"/>`;
+  else if (type === 'jogger') b = `<path d="M60 30 H140 L154 92 L140 212 H108 L100 112 L92 212 H60 L46 92 Z" fill="${c}"/><rect x="60" y="30" width="80" height="14" fill="${d}"/><rect x="60" y="204" width="32" height="9" fill="${d}"/><rect x="108" y="204" width="32" height="9" fill="${d}"/><path d="M100 44 V112" stroke="${d}" stroke-width="2"/>`;
+  else if (type === 'shoe') b = `<path d="M26 156 Q26 126 54 122 L84 118 Q96 96 118 98 Q148 112 168 142 Q180 152 178 166 L26 166 Z" fill="${c}"/><path d="M24 164 H180 V176 Q180 188 168 188 H36 Q24 188 24 176 Z" fill="#f4f1ea" stroke="#0001"/><path d="M86 120 L104 142 M98 112 L116 134" stroke="${l}" stroke-width="3.5" stroke-linecap="round"/><path d="M28 154 Q44 148 62 156" stroke="${d}" stroke-width="3" fill="none"/>`;
+  else if (type === 'cap') b = `<path d="M46 144 Q46 74 100 74 Q154 74 154 144 Z" fill="${c}"/><path d="M100 74 V144" stroke="${d}" stroke-width="2"/><path d="M116 144 Q176 136 190 158 Q160 162 114 152 Z" fill="${d}"/><circle cx="100" cy="74" r="5" fill="${d}"/>`;
+  else if (type === 'socks') b = `<path d="M76 36 H120 V134 Q154 144 154 176 Q154 202 124 202 H84 Q70 202 70 186 Z" fill="${c}"/><rect x="76" y="36" width="44" height="18" fill="${d}"/><rect x="76" y="60" width="44" height="5" fill="${l}"/>`;
+  else b = `<path d="M74 92 Q74 40 100 40 Q126 40 126 92" fill="none" stroke="${d}" stroke-width="7" stroke-linecap="round"/><path d="M48 92 H152 L162 206 H38 Z" fill="${c}"/><rect x="48" y="92" width="104" height="12" fill="${d}" opacity=".6"/>`;
+  return `<svg viewBox="0 0 200 240" role="img" aria-label="${label || ''}"><ellipse cx="100" cy="226" rx="62" ry="6" fill="#000" opacity=".09"/>${b}</svg>`;
+}
+
+/* ---------- training content ---------- */
+const TYPES = {
+  crash: 'קריסה (Crash)',
+  functional: 'באג פונקציונלי',
+  ui: 'באג ויזואלי (UI)',
+  validation: 'באג ולידציה',
+  content: 'באג תוכן / טקסט',
+  data: 'באג נתונים / חישוב',
+};
+const LEVELS = [
+  { n: 1, name: 'באגים מקריסים', blurb: 'חנות בסיסית עם מעט פונקציות. הבאגים בשלב הזה הם קריסות, קיפאון ושגיאות שרת.',
+    news: ['דף בית עם באנר ורשימה של 6 מוצרים', 'דף מוצר: בחירת צבע ומידה, הוספה לשקית ושמירה למועדפים', 'אייקוני חיפוש, מועדפים, חשבון ושקית בכותרת', 'ניוזלטר וקישורי עזרה בפוטר'],
+    tip: 'הבאגים כאן קורים בלחיצה על אלמנט. אם משהו קורס, זה בדיוק מה שאנחנו מחפשים.' },
+  { n: 2, name: 'באגים פונקציונליים', blurb: 'האתר גדל. הבאגים בשלב הזה הם פעולות שלא עושות מה שהן אמורות. בשקית כבר יש כמה מוצרים.',
+    news: ['יותר סוגי בגדים: הקטלוג גדל ל-22 מוצרים (חולצות, מכנסיים, ג\'קטים, נעליים ואקססוריז)', 'מיון וסינון לפי מחיר ברשימת המוצרים', 'שקית עם שליטה בכמות והסרת פריטים', 'קוד קופון FLOW10'],
+    tip: 'השוואה בין "מה קרה" ל"מה היה אמור לקרות" היא עיקר העבודה של בודקת. שימי לב גם לפעולה שלא קורה בכלל.' },
+  { n: 3, name: 'באגי תוכן וקטגוריות', blurb: 'עכשיו יש לאתר קטגוריות וניווט. הבאגים בשלב הזה קשורים לתוכן, לטקסטים ולניווט.',
+    news: ['תפריט קטגוריות: Women ו-Men עם Tops, Pants, Jackets, Shoes ו-Accessories (נפתח בריחוף או בלחיצה)', 'סינון הרשימה לפי קטגוריה וכפתור חזרה לכל המוצרים', 'באנר עליון, תיאורי מוצר וטקסטים בפוטר'],
+    tip: 'קראי לאט. טעות כתיב קטנה היא באג אמיתי, וגם כפתור שמוביל למקום הלא נכון.' },
+  { n: 4, name: 'באגי ולידציה', blurb: 'בשלב הזה הבאגים קשורים לטפסים ולבדיקת קלט, ויש גם עוד כמה קריסות בחלקים אחרים של האתר.',
+    news: ['עמוד תשלום (Checkout) עם טופס פרטים', 'בדיקות קלט בשדות: שם, כתובת, ZIP, אימייל וקוד קופון'],
+    tip: 'בודקת טובה לא מזינה רק ערכים תקינים. היא בודקת גם ריק, ספרות במקום אותיות ופורמט שגוי.' },
+  { n: 5, name: 'באגים ויזואליים (UI)', blurb: 'בשלב הזה רוב הבאגים הם בעיות תצוגה ועיצוב, ויש גם עוד כמה קריסות בחלקים אחרים של האתר.',
+    news: ['תגיות NEW על מוצרים', 'מונים על אייקון השקית והמועדפים', 'עיצוב מלא של כרטיסי המוצרים ושל שורות השקית'],
+    tip: 'לחצי על האלמנט שנראה לך חשוד כדי לתעד אותו.' },
+  { n: 6, name: 'באגי נתונים וחישוב', blurb: 'בשלב הזה רוב הבאגים הם בעיות במספרים, במחירים ובחישובים, ויש גם עוד כמה קריסות ותקלות פונקציונליות בחלקים אחרים של האתר.',
+    news: ['עמוד מועדפים: לחיצה על הלב בכותרת מציגה את המוצרים ששמרת', 'מספרים שחייבים להתאים בין מסכים: מחירים, כמויות, מוני המועדפים והסכום הסופי'],
+    tip: 'חשבי כמו מחשבון: האם הסכום באמת שווה למה שרואים על המסך?' },
+];
+
+const T = k => TYPES[k];
+const BUGS = [
+  // ---- level 1: crashes ----
+  { id: 'b1', level: 1, type: 'crash', title: 'כפתור Add to bag בדף המוצר קורס', hint: 'היכנסי לדף של מוצר ונסי להוסיף אותו לשקית.',
+    q2: { p: 'מה כפתור Add to bag היה אמור לעשות?', o: ['להוסיף את המוצר לשקית ולעדכן את מונה השקית', 'לעבור ישירות לעמוד התשלום', 'להוסיף את המוצר לרשימת המועדפים', 'לרענן את עמוד המוצר'] },
+    why: 'האפליקציה זרקה שגיאת JavaScript שלא טופלה במקום להוסיף את המוצר.',
+    trigger() { crash('error', 'Unhandled Runtime Error', "TypeError: Cannot read properties of undefined (reading 'sku')\n    at addToBag (bag.js:48:19)\n    at HTMLButtonElement.onClick (app.js:112:5)"); } },
+  { id: 'b2', level: 1, type: 'crash', title: 'אייקון החיפוש מקפיא את הדף', hint: 'בכותרת העליונה של האתר יש כמה אייקונים. נסי אותם.',
+    q2: { p: 'מה אייקון החיפוש היה אמור לעשות?', o: ['לפתוח שדה חיפוש להקלדה', 'לפתוח את שקית הקניות', 'לעבור לעמוד הבית', 'להציג את כל המוצרים בהנחה'] },
+    why: 'הדף נתקע ("Page unresponsive") במקום לפתוח שדה חיפוש. קיפאון הוא סוג של קריסה.',
+    trigger() { crash('freeze', 'Page unresponsive', 'The page is not responding.'); } },
+  { id: 'b3', level: 1, type: 'crash', title: 'אייקון השקית מציג מסך לבן (שגיאת 500)', hint: 'לא רק מוצרים נמצאים בכותרת. בדקי את האייקון של השקית.',
+    q2: { p: 'מה אייקון השקית היה אמור לעשות?', o: ['לפתוח את עמוד השקית ולהציג את המוצרים בה (או הודעת שקית ריקה)', 'לפתוח את עמוד החשבון', 'להוסיף מוצר לשקית', 'לסגור את האתר'] },
+    why: 'במקום עמוד שקית הוצג מסך ריק עם שגיאת שרת 500.',
+    trigger() { crash('blank', '500', 'Internal Server Error'); } },
+  { id: 'b4', level: 6, type: 'crash', title: 'בחירת מידה M זורקת שגיאה', hint: 'בדף מוצר יש מספר מידות. לא כולן מתנהגות אותו דבר.',
+    q2: { p: 'מה בחירת מידה M היתה אמורה לעשות?', o: ['לסמן את מידה M כנבחרת', 'להסיר את המוצר מהשקית', 'להציג טבלת מידות במסך מלא', 'לשנות את צבע המוצר'] },
+    why: 'שגיאת JavaScript בבחירת מידה M בלבד. כדאי לבדוק כל ערך אפשרי, לא רק את הראשון.',
+    trigger() { crash('error', 'Unhandled Runtime Error', "TypeError: sizeEl.select is not a function\n    at selectSize (pdp.js:77:12)"); } },
+  { id: 'b5', level: 1, type: 'crash', title: 'כפתור Subscribe בפוטר מחזיר שגיאת שרת 502', hint: 'גלי עד תחתית העמוד. יש שם טופס.',
+    q2: { p: 'מה כפתור Subscribe היה אמור לעשות?', o: ['להציג הודעת אישור שהכתובת נרשמה לניוזלטר', 'לפתוח את חלון ההתחברות', 'לשלוח הזמנה', 'לעבור לעמוד המוצרים'] },
+    why: 'במקום הודעת אישור התקבלה שגיאת שרת (Bad Gateway).',
+    trigger() { crash('http', '502', 'Bad Gateway · nginx/1.18'); } },
+  { id: 'b6', level: 1, type: 'crash', title: 'כפתור Shop now בבאנר מוביל לעמוד 404', hint: 'הדבר הראשון שרואים בדף הבית.',
+    q2: { p: 'מה כפתור Shop now היה אמור לעשות?', o: ['להביא את המשתמשת לאזור המוצרים באתר', 'לפתוח את עמוד התשלום', 'לפתוח את החשבון', 'לרענן את האתר'] },
+    why: 'הכפתור הוביל לעמוד שלא קיים (404) במקום לאזור המוצרים.',
+    trigger() { crash('http', '404', 'This page could not be found.'); } },
+  { id: 'b19', level: 5, type: 'crash', title: 'אייקון הלב (מועדפים) בכותרת קורס', hint: 'בפינה העליונה של האתר, ליד החיפוש, יש עוד אייקונים. כל אחד מהם שווה בדיקה.',
+    q2: { p: 'מה אייקון הלב בכותרת היה אמור לעשות?', o: ['להציג את רשימת המועדפים של המשתמשת', 'לפתוח את שקית הקניות', 'להוסיף מוצר לשקית', 'לפתוח את החיפוש'] },
+    why: 'במקום להציג את המועדפים הוזרקה שגיאת JavaScript והאפליקציה קרסה.',
+    trigger() { crash('error', 'Unhandled Runtime Error', "TypeError: wishlist.items.map is not a function\n    at renderWishlist (wishlist.js:31:22)"); } },
+  { id: 'b20', level: 5, type: 'crash', title: 'בחירת הצבע Clay בדף מוצר קורסת', hint: 'בדף מוצר יש כמה צבעים. נסי את כולם, לא רק את הראשון.',
+    q2: { p: 'מה בחירת הצבע Clay היתה אמורה לעשות?', o: ['להציג את המוצר בצבע Clay ולסמן אותו כנבחר', 'להוסיף את המוצר בצבע Clay ישר לשקית', 'להעביר לעמוד התשלום', 'למחוק את שאר הצבעים'] },
+    why: 'בחירה בצבע אחד מסוים גרמה לשגיאת "Maximum call stack size exceeded". כמו במידות, חשוב לבדוק כל ערך אפשרי.',
+    trigger() { crash('error', 'Unhandled Runtime Error', "RangeError: Maximum call stack size exceeded\n    at applyColor (pdp.js:92:5)\n    at applyColor (pdp.js:93:9)"); } },
+  { id: 'b21', level: 4, type: 'crash', title: 'כפתור הלב בדף המוצר מחזיר שגיאת שרת 500', hint: 'בדף מוצר, ליד הכפתור Add to bag, יש עוד כפתור.',
+    q2: { p: 'מה כפתור הלב בדף המוצר היה אמור לעשות?', o: ['לשמור את המוצר ברשימת המועדפים', 'להוסיף את המוצר לשקית', 'לשתף את המוצר', 'להסיר את המוצר מהאתר'] },
+    why: 'הבקשה לשמירת המוצר נכשלה בשרת (500) ושום דבר לא נשמר.',
+    trigger() { crash('http', '500', 'Internal Server Error · POST /api/wishlist'); } },
+  { id: 'b22', level: 4, type: 'crash', title: 'אייקון החשבון (Account) קורס', hint: 'בכותרת העליונה יש אייקון של אדם. נסי ללחוץ עליו.',
+    q2: { p: 'מה אייקון החשבון היה אמור לעשות?', o: ['לפתוח את אזור החשבון או להציג הודעה על התחברות', 'להוסיף מוצר לשקית', 'לפתוח את עמוד התשלום', 'להציג את המוצרים בהנחה'] },
+    why: 'הלחיצה גרמה לשגיאת JavaScript והאפליקציה קרסה במקום לפתוח את אזור החשבון.',
+    trigger() { crash('error', 'Unhandled Runtime Error', "ReferenceError: session is not defined\n    at openAccount (account.js:21:9)"); } },
+  { id: 'b23', level: 6, type: 'crash', title: 'לחיצה על Summit Zip Hoodie ברשימה קורסת', hint: 'ברשימת המוצרים בדף הבית לא כל כרטיס מתנהג אותו דבר. נסי כמה מוצרים.',
+    q2: { p: 'מה לחיצה על כרטיס מוצר היתה אמורה לעשות?', o: ['לפתוח את דף המוצר', 'להוסיף את המוצר לשקית', 'לשמור את המוצר למועדפים', 'לפתוח את עמוד התשלום'] },
+    why: 'במקום לפתוח את דף המוצר האפליקציה קרסה. התקלה קורית רק במוצר אחד, ולכן חשוב לבדוק כמה מוצרים ולא רק אחד.',
+    trigger() { crash('error', 'Unhandled Runtime Error', "TypeError: product.variants is undefined\n    at openProduct (pdp.js:40:17)"); } },
+  { id: 'b24', level: 5, type: 'crash', title: 'הקישור Size guide בפוטר מחזיר שגיאת 503', hint: 'גלי לתחתית העמוד. לא רק הטופס שם חשוד, גם הקישורים.',
+    q2: { p: 'מה הקישור Size guide היה אמור לעשות?', o: ['להציג את מדריך המידות', 'להוסיף מידה לשקית', 'לפתוח את עמוד התשלום', 'להירשם לניוזלטר'] },
+    why: 'במקום מדריך מידות התקבלה שגיאת שרת 503 (Service Unavailable).',
+    trigger() { crash('http', '503', 'Service Unavailable'); } },
+  // ---- level 2: functional ----
+  { id: 'b7', level: 6, type: 'functional', title: 'המיון "Price: Low to High" ממיין מהיקר לזול', hint: 'מעל רשימת המוצרים בדף הבית יש אפשרויות מיון.',
+    q2: { p: 'מה היה אמור לקרות בלחיצה על Price: Low to High?', o: ['המוצרים יסודרו מהזול ליקר', 'המוצרים יסודרו מהיקר לזול', 'יוצגו רק מוצרים בהנחה', 'הרשימה תתאפס לברירת המחדל'] },
+    why: 'הכפתור נראה פעיל אבל הרשימה מסודרת הפוך מהמצופה.',
+    trigger() { S.sort = 'low'; S.sortBug = true; renderStore(); },
+    fixup() { S.sortBug = false; S.sort = 'low'; } },
+  { id: 'b8', level: 2, type: 'functional', title: 'הסינון "Under $60" מציג גם מוצרים יקרים', hint: 'לצד המיון יש גם סינון לפי מחיר.',
+    q2: { p: 'מה היה אמור לקרות בלחיצה על Under $60?', o: ['יוצגו רק מוצרים במחיר של עד $60', 'יוצגו רק מוצרים מעל $60', 'יוצגו כל המוצרים ללא שינוי', 'הרשימה תמוין לפי פופולריות'] },
+    why: 'הסינון הכליל גם מוצרים שהמחיר שלהם גבוה בהרבה מ-$60.',
+    trigger() { S.filter = 'u60'; S.filterBug = true; renderStore(); },
+    fixup() { S.filterBug = false; S.filter = 'u60'; } },
+  { id: 'b9', level: 2, type: 'functional', title: 'בחירת הצבע Sage מציגה צבע אחר', hint: 'פתחי מוצר ובחרי צבעים שונים. בדקי שהתמונה והשם תואמים.',
+    q2: { p: 'מה בחירת הצבע Sage היתה אמורה לעשות?', o: ['להציג את המוצר ואת שם הצבע Sage', 'להציג את הצבע האחרון שנבחר', 'להוסיף את המוצר בצבע Sage ישר לשקית', 'לפתוח גלריית תמונות'] },
+    why: 'נבחר Sage אבל התמונה והתווית הציגו Clay.',
+    trigger() { S.color = 'Sage'; S.colorBug = true; renderStore(); },
+    fixup() { S.colorBug = false; S.color = 'Sage'; } },
+  { id: 'b10', level: 2, type: 'functional', title: 'כפתור + בשקית מקטין את הכמות', hint: 'פתחי את שקית הקניות ושחקי עם הכמויות.',
+    q2: { p: 'מה כפתור + היה אמור לעשות?', o: ['להגדיל את הכמות של המוצר ב-1', 'להקטין את הכמות ב-1', 'להסיר את המוצר מהשקית', 'להוסיף מוצר חדש לשקית'] },
+    why: 'הכפתור עשה את ההפך מהמצופה והקטין את הכמות.',
+    trigger(el) { const it = S.cart[+el.dataset.i]; if (it) { S._q = { it, prev: it.qty }; it.qty = Math.max(1, it.qty - 1); } renderStore(); },
+    fixup() { if (S._q) { S._q.it.qty = Math.min(10, S._q.prev + 1); S._q = null; } } },
+  { id: 'b11', level: 2, type: 'data', title: 'קוד FLOW10 מעלה את המחיר במקום להוריד', hint: 'בשקית יש שדה לקוד קופון. הקוד רשום מתחתיו.',
+    when: () => (S.f.promo || '').trim().toUpperCase() === 'FLOW10',
+    q2: { p: 'מה קוד FLOW10 היה אמור לעשות?', o: ['להפחית 10% מסכום המוצרים', 'להוסיף 10% לסכום המוצרים', 'לבטל את דמי המשלוח', 'להחליף את המטבע'] },
+    why: 'במקום הנחה נוספה עלות. זה באג בחישוב ולא באג בתצוגה בלבד.',
+    trigger() { S.promo = 'bug'; renderStore(); },
+    fixup() { S.promo = 'ok'; } },
+  { id: 'b12', level: 2, type: 'functional', title: 'Remove מסיר את כל המוצרים מהשקית', hint: 'נסי להסיר פריט אחד מהשקית ובדקי מה קורה לשאר.',
+    q2: { p: 'מה Remove היה אמור לעשות?', o: ['להסיר רק את המוצר שבשורה שנלחצה', 'להסיר את כל המוצרים מהשקית', 'להעביר את המוצר למועדפים', 'לאפס את הכמות של כל המוצרים'] },
+    why: 'לחיצה על Remove של פריט אחד רוקנה את כל השקית.',
+    trigger(el) { S._rm = { cart: S.cart.map(x => ({ ...x })), i: +el.dataset.i }; S.cart = []; renderStore(); },
+    fixup() { if (S._rm) { S.cart = S._rm.cart.filter((_, k) => k !== S._rm.i); S._rm = null; } } },
+  { id: 'b43', level: 2, type: 'functional', variantOf: 'b1', title: 'כפתור Add to bag לא עושה כלום', hint: 'בחרי מידה בדף מוצר ולחצי Add to bag. האם משהו קרה?',
+    when: () => !!S.size,
+    q2: { p: 'מה כפתור Add to bag היה אמור לעשות?', o: ['להוסיף את המוצר לשקית ולהציג הודעת אישור', 'לפתוח את דף השקית בלי להוסיף', 'לעבור לעמוד התשלום', 'לרענן את הדף'] },
+    why: 'לא הופיעה שום הודעה ושום מוצר לא נוסף: הכפתור "בלע" את הלחיצה בלי לעשות כלום. תקלה שקטה כזו קשה יותר לזהות מקריסה.',
+    trigger() { /* nothing happens: that is the bug */ } },
+  // ---- level 3: subtle ----
+  { id: 'b13', level: 3, type: 'content', title: 'שגיאת כתיב בבאנר העליון', hint: 'קראי בעיון את הטקסט בפס הירוק שבראש האתר.',
+    q2: { p: 'מה היה אמור להיות כתוב בבאנר?', o: ['Free returns within 30 days', 'Free retruns within 30 days', 'Free refunds within 30 days', 'Free shipping within 30 days'], correct: 0 },
+    why: 'המילה returns נכתבה retruns. טעויות כתיב פוגעות באמינות המותג.',
+    trigger(el) { flash(el); } },
+  { id: 'b14', level: 6, type: 'data', title: 'מחיר שונה בין הרשימה לדף המוצר', hint: 'השווי את המחיר של Glide High-Rise Legging ברשימה ובדף המוצר שלו.',
+    q2: { p: 'מה היה אמור להיות מחיר ה-Glide High-Rise Legging בדף המוצר?', o: ['$98, כמו ברשימת המוצרים', '$89', '$108', '$0'], correct: 0 },
+    why: 'ברשימה המחיר $98 ובדף המוצר $89. אי-התאמה בין מסכים היא באג נתונים.',
+    trigger(el) { flash(el); } },
+  { id: 'b15', level: 4, type: 'validation', variantOf: 'b5', title: 'הניוזלטר מקבל כתובת אימייל לא תקינה', hint: 'בפוטר, נסי להירשם עם ערך שאינו אימייל.',
+    when: () => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((S.f.nl || '').trim()),
+    q2: { p: 'מה היה אמור לקרות בלחיצה על Subscribe עם כתובת ללא @?', o: ['להציג הודעת שגיאה על כתובת לא תקינה', 'להציג הודעת הצלחה', 'לרשום את הכתובת בכל מקרה', 'לרענן את הדף'], correct: 0 },
+    why: 'המערכת הציגה הצלחה על קלט לא תקין. בדיקות ערכי קצה וקלט שגוי הן חלק בסיסי מהתפקיד.',
+    trigger() { S.nlMsg = { ok: true, t: 'Thanks for subscribing!' }; renderStore(); } },
+  { id: 'b16', level: 4, type: 'validation', title: 'שדה ה-ZIP בתשלום מקבל אותיות', hint: 'עברי לתשלום (Checkout), מלאי את כל השדות והזיני ZIP שאינו מספרי.',
+    when: () => { const f = S.f; return f.name && f.addr && f.city && !/^\d{5}$/.test((f.zip || '').trim()); },
+    q2: { p: 'מה היה אמור לקרות כשה-ZIP מכיל אותיות?', o: ['הודעת שגיאה וההזמנה לא תושלם', 'ההזמנה תושלם כרגיל', 'ה-ZIP יתוקן אוטומטית', 'הדף יקרוס'], correct: 0 },
+    why: 'ההזמנה אושרה למרות שהמיקוד לא תקין.',
+    trigger() { S.view = 'done'; renderStore(); },
+    fixup() { S.view = 'checkout'; } },
+  { id: 'b17', level: 5, type: 'ui', title: 'התגית NEW מכסה את שם המוצר', hint: 'הסתכלי על כרטיסי המוצרים ברשימה. משהו יושב במקום לא נכון.',
+    q2: { p: 'איפה התגית NEW אמורה להופיע?', o: ['בפינת התמונה, בלי לכסות טקסט', 'מעל המחיר', 'במקום שם המוצר', 'בתחתית העמוד'], correct: 0 },
+    why: 'התגית חופפת לטקסט ופוגעת בקריאות. זה באג ויזואלי.',
+    trigger(el) { flash(el); } },
+  { id: 'b18', level: 6, type: 'data', title: 'ה-Total בשקית לא כולל משלוח', hint: 'חשבי בראש: Subtotal + Shipping. האם זה מה שמופיע ב-Total?',
+    q2: { p: 'איך ה-Total היה אמור להיות מחושב?', o: ['Subtotal + Shipping פחות הנחה', 'Subtotal בלבד', 'Shipping בלבד', 'Subtotal כפול 2'], correct: 0 },
+    why: 'שורת המשלוח מוצגת, אבל לא נכללת בסכום הסופי.',
+    trigger(el) { flash(el); } },
+  // ---- level 3: content ----
+  { id: 'b25', level: 3, type: 'content', title: 'שגיאת כתיב בטקסט שמתחת לכותרת הראשית (runing)', hint: 'בדף הבית, בטקסט הקטן מתחת לכותרת הגדולה של הבאנר.',
+    q2: { p: 'איך נכתבת המילה הנכונה בטקסט "Technical layers for ___, lifting and everything in between"?', o: ['running', 'runing', 'runnig', 'ruuning'] },
+    why: 'המילה running נכתבה runing.',
+    trigger(el) { flash(el); } },
+  { id: 'b26', level: 3, type: 'content', title: 'שגיאת כתיב בתיאור המוצר (strech)', hint: 'בדף של כל מוצר, בפסקת Details.',
+    q2: { p: 'איך נכתבת המילה הנכונה בביטוי "four-way ___ fabric"?', o: ['stretch', 'strech', 'stetch', 'strecth'] },
+    why: 'המילה stretch נכתבה strech.',
+    trigger(el) { flash(el); } },
+  { id: 'b27', level: 3, type: 'content', title: 'טקסט זמני (Lorem ipsum) נשכח בעמוד', hint: 'בפס הלבן שמעל הפוטר, בעמודה Made to move.',
+    q2: { p: 'מה היה אמור להופיע במקום הטקסט הזמני?', o: ['טקסט שיווקי אמיתי על הבדים של המותג', 'כלום, אפשר להשאיר את הטקסט הזמני', 'שם החנות בלבד', 'תמונה אקראית'] },
+    why: 'טקסט placeholder (Lorem ipsum) הוא סימן שהתוכן הסופי לא הוכנס לפני העלאה לאוויר.',
+    trigger(el) { flash(el); } },
+  { id: 'b28', level: 3, type: 'content', title: 'דמי המשלוח בדף המוצר ($5) שונים מהמופיע בשקית ($8)', hint: 'בדף מוצר פתחי את "Shipping & returns" והשווי לשקית.',
+    q2: { p: 'כמה היו אמורים להיות דמי המשלוח הכתובים בדף המוצר?', o: ['$8, כמו בשקית הקניות', '$5', '$0', '$10'] },
+    why: 'הטקסט בדף המוצר סותר את הסכום שמחושב בפועל בשקית. תוכן שסותר תוכן אחר הוא באג.',
+    trigger(el) { flash(el); } },
+  { id: 'b29', level: 3, type: 'content', title: 'שגיאת כתיב בתפריט הראשי (Accesories)', hint: 'בתפריט העליון, ליד Men.',
+    q2: { p: 'איך נכתבת הקטגוריה הנכונה בתפריט?', o: ['Accessories', 'Accesories', 'Acessories', 'Accessorries'] },
+    why: 'המילה Accessories נכתבה עם s אחת. שגיאה בתפריט נראית בכל עמוד באתר.',
+    trigger(el) { flash(el); } },
+  { id: 'b44', level: 3, type: 'functional', variantOf: 'b6', title: 'כפתור Shop now מוביל רק לקטגוריה אחת', hint: 'הכפתור הגדול בבאנר בדף הבית. לאן הוא לוקח?',
+    q2: { p: 'לאן כפתור Shop now היה אמור להוביל?', o: ['לרשימה של כל המוצרים', 'לקטגוריית Accessories בלבד', 'לעמוד התשלום', 'לדף החשבון'] },
+    why: 'הכפתור לא קרס, אבל הוביל רק לקטגוריה אחת (Accessories) במקום לכל המוצרים.',
+    trigger() { S.gender = null; S.cat = 'Accessories'; S.navOpen = null; renderStore(); setTimeout(() => { const g = $('#grid'); g && g.scrollIntoView({ block: 'start' }); }, 20); },
+    fixup() { S.cat = null; S.gender = null; } },
+  // ---- level 4: validation ----
+  { id: 'b45', level: 6, type: 'crash', title: 'הקישור Sale בתפריט הראשי קורס', hint: 'בתפריט העליון, ליד Accessories, יש עוד קישור. נסי ללחוץ עליו.',
+    q2: { p: 'מה הקישור Sale בתפריט היה אמור לעשות?', o: ['להציג את המוצרים שבמבצע', 'להוסיף מוצר לשקית', 'לפתוח את עמוד התשלום', 'לעבור לעמוד החשבון'] },
+    why: 'במקום להציג את מוצרי המבצע האפליקציה זרקה שגיאת JavaScript וקרסה.',
+    trigger() { crash('error', 'Unhandled Runtime Error', "TypeError: Cannot read properties of null (reading 'saleItems')\n    at openSale (nav.js:64:21)"); } },
+  { id: 'b30', level: 4, type: 'validation', title: 'שדה Full name בתשלום מקבל מספרים בלבד', hint: 'בעמוד התשלום, מלאי את כל השדות נכון והזיני בשם רק ספרות.',
+    when: () => { const f = S.f; return /^\d+$/.test((f.name || '').trim()) && f.addr && f.city && /^\d{5}$/.test((f.zip || '').trim()); },
+    q2: { p: 'מה היה אמור לקרות כשהוזן "12345" בשדה Full name?', o: ['הודעת שגיאה על שם לא תקין', 'ההזמנה תושלם כרגיל', 'השם יומר אוטומטית לאותיות', 'הדף יקרוס'] },
+    why: 'שם אדם לא אמור להיות מורכב מספרות בלבד, ובכל זאת ההזמנה אושרה.',
+    trigger() { S.view = 'done'; renderStore(); },
+    fixup() { S.view = 'checkout'; } },
+  { id: 'b31', level: 4, type: 'validation', title: 'קוד קופון ריק מתקבל כאילו הוחל בהצלחה', hint: 'בשקית, לחצי Apply בלי להזין שום קוד.',
+    when: () => !(S.f.promo || '').trim(),
+    q2: { p: 'מה היה אמור לקרות בלחיצה על Apply כשהשדה ריק?', o: ['הודעה שצריך להזין קוד', 'הודעת "Code applied"', 'החלת הנחה אוטומטית', 'מעבר לעמוד התשלום'] },
+    why: 'המערכת הציגה "Code applied" למרות שלא הוזן קוד.',
+    trigger() { S.promo = null; S.msg = { k: 'ok', t: 'Code applied.' }; renderStore(); },
+    fixup() { S.msg = { k: 'err', t: 'Please enter a promo code.' }; } },
+  { id: 'b32', level: 4, type: 'validation', title: 'אפשר להשלים הזמנה כשכל שדות הטופס ריקים', hint: 'בעמוד התשלום, לחצי Place order בלי למלא שום שדה.',
+    when: () => { const f = S.f; return !f.name && !f.addr && !f.city && !f.zip; },
+    q2: { p: 'מה היה אמור לקרות בלחיצה על Place order עם טופס ריק?', o: ['הודעת שגיאה שצריך למלא את השדות', 'ההזמנה תושלם', 'הטופס יתמלא אוטומטית', 'חזרה לעמוד הבית'] },
+    why: 'שדות חובה לא נבדקו והזמנה ריקה אושרה.',
+    trigger() { S.view = 'done'; renderStore(); },
+    fixup() { S.view = 'checkout'; S.msg = { k: 'err', t: 'Please fill in all fields.' }; } },
+  { id: 'b33', level: 4, type: 'validation', title: 'אפשר להוסיף לשקית בלי לבחור מידה', hint: 'בדף מוצר, לחצי Add to bag בלי לבחור מידה.',
+    when: () => !S.size,
+    q2: { p: 'מה היה אמור לקרות בלחיצה על Add to bag בלי בחירת מידה?', o: ['הודעה שחייבים לבחור מידה', 'המוצר יתווסף עם מידה אקראית', 'המוצר יתווסף בלי מידה', 'הדף יקרוס'] },
+    why: 'המוצר נוסף לשקית בלי מידה, ואי אפשר לשלוח הזמנה כזאת.',
+    trigger() { const it = { pid: S.pid, color: S.color, size: '—', qty: 1 }; S.cart.push(it); S._ns = it; S.msg = { k: 'ok', t: 'Added to your bag.' }; renderStore(); },
+    fixup() { if (S._ns) { S.cart = S.cart.filter(x => x !== S._ns); S._ns = null; } S.msg = { k: 'err', t: 'Please select a size.' }; } },
+  // ---- level 5: UI ----
+  { id: 'b34', level: 5, type: 'ui', title: 'הטקסט בכפתור Under $60 כמעט בלתי נראה (ניגודיות נמוכה)', hint: 'בדף הבית, בשורת הסינון מעל המוצרים.',
+    q2: { p: 'איך הכפתור Under $60 היה אמור להיראות?', o: ['טקסט כהה וברור, כמו הכפתורים שלידו', 'טקסט בהיר מאוד על רקע בהיר', 'כפתור שקוף לגמרי', 'כפתור בלי טקסט'] },
+    why: 'ניגודיות נמוכה בין הטקסט לרקע פוגעת בקריאות ובנגישות.',
+    trigger(el) { flash(el); } },
+  { id: 'b35', level: 5, type: 'ui', title: 'כפתור הלב בדף המוצר לא מיושר עם Add to bag', hint: 'בדף מוצר, בשורת הכפתורים ליד Add to bag.',
+    q2: { p: 'איך כפתור הלב היה אמור להיראות?', o: ['באותו גובה ובאותו גודל כמו Add to bag', 'קטן יותר ונמוך יותר', 'מחוץ לשורה', 'מוסתר לגמרי'] },
+    why: 'הכפתור קטן יותר ומוזז כלפי מטה ביחס לשאר השורה.',
+    trigger(el) { flash(el); } },
+  { id: 'b36', level: 5, type: 'ui', title: 'תמונת Summit Zip Hoodie מעוותת (מתוחה)', hint: 'בדף הבית, בכרטיס של Summit Zip Hoodie.',
+    q2: { p: 'איך התמונה היתה אמורה להיראות?', o: ['ביחס המקורי, בלי עיוות', 'מתוחה לרוחב', 'מוקטנת מאוד', 'חתוכה'] },
+    why: 'התמונה נמתחה ושונה היחס שלה, וזה גורם למוצר להיראות לא נכון.',
+    trigger(el) { flash(el); } },
+  { id: 'b37', level: 5, type: 'ui', variantOf: 'b3', title: 'מונה השקית מכסה את אייקון השקית', hint: 'בכותרת העליונה, על אייקון השקית.',
+    q2: { p: 'איפה מונה הכמות היה אמור להופיע?', o: ['בפינה העליונה של האייקון, בלי לכסות אותו', 'במרכז האייקון', 'בתוך כפתור החיפוש', 'בתחתית העמוד'] },
+    why: 'המונה ממוקם במרכז האייקון ומסתיר אותו.',
+    trigger(el) { flash(el); } },
+  { id: 'b38', level: 5, type: 'ui', title: 'המחיר בשורת המוצר בשקית חופף לטקסט', hint: 'בשקית, בשורה של המוצר הראשון.',
+    q2: { p: 'איפה המחיר היה אמור להופיע בשורה?', o: ['בצד הימני של השורה, בלי לחפוף לטקסט', 'מעל שם המוצר', 'על כפתור Remove', 'מחוץ לעמוד'] },
+    why: 'המחיר זז לתוך אזור הטקסט וחופף לכמות ולשם המוצר.',
+    trigger(el) { flash(el); } },
+  // ---- level 6: data ----
+  { id: 'b39', level: 6, type: 'data', variantOf: 'b3', title: 'מונה השקית בכותרת סופר שורות ולא יחידות', hint: 'השווי את המספר על אייקון השקית לכותרת "Your bag (N)" בעמוד השקית.',
+    q2: { p: 'מה המונה על אייקון השקית היה אמור להציג?', o: ['את סך כל היחידות בשקית', 'את מספר סוגי המוצרים השונים', 'את סכום המחיר', 'את מספר המוצרים באתר'] },
+    why: 'המונה הציג את מספר השורות ולא את סך היחידות, ולכן הוא לא תואם לכותרת בעמוד השקית.',
+    trigger(el) { flash(el); } },
+  { id: 'b40', level: 6, type: 'data', title: 'מחיר שורה בשקית מתעלם מהכמות', hint: 'בשקית, בשורה הראשונה (הכמות בה היא 2).',
+    q2: { p: 'מה היה אמור להיות מחיר השורה?', o: ['מחיר יחידה כפול הכמות', 'מחיר יחידה בלבד', 'הכמות בלבד', 'סכום כל השקית'] },
+    why: 'כמות 2 אבל המחיר בשורה הוא של יחידה אחת בלבד.',
+    trigger(el) { flash(el); } },
+  { id: 'b41', level: 6, type: 'data', title: 'ההנחה FLOW10 מחושבת כ-20% במקום 10%', hint: 'בשקית, החילי את הקוד FLOW10 ובדקי את סכום ההנחה.',
+    q2: { p: 'כמה אחוז הנחה היה אמור להיות לקוד FLOW10?', o: ['10%', '20%', '5%', '15%'] },
+    why: 'הקוד מבטיח 10% אבל ההנחה בפועל כפולה.',
+    trigger(el) { flash(el); } },
+  { id: 'b42', level: 6, type: 'data', variantOf: 'b19', title: 'מונה המועדפים מציג כפול מהמספר האמיתי', hint: 'הוסיפי מוצר למועדפים (הלב בדף מוצר) ובדקי את המספר על הלב בכותרת.',
+    q2: { p: 'מה המונה על הלב היה אמור להציג?', o: ['את מספר המוצרים השמורים', 'כפול ממספר המוצרים השמורים', 'את מספר המוצרים בשקית', 'תמיד 0'] },
+    why: 'אחרי הוספת מוצר אחד המונה הציג 2.',
+    trigger(el) { flash(el); } },
+];
+
+const TYPE_DEF = {
+  crash: 'האפליקציה קורסת, קופאת או מציגה מסך שגיאה / שגיאת שרת',
+  functional: 'פעולה שרצה בלי לקרוס אבל לא עושה את מה שהיא אמורה לעשות',
+  ui: 'בעיית תצוגה: חפיפה, יישור, צבעים או רכיב שנראה לא נכון',
+  validation: 'המערכת מקבלת קלט לא תקין, או לא בודקת אותו כמו שצריך',
+  content: 'טעות בטקסט עצמו: כתיב, ניסוח או תרגום',
+  data: 'נתון או חישוב שגוי: מחיר, סכום, או אי-התאמה בין מסכים',
+};
+// explanation for each WRONG answer of question 2, in the same order as q2.o (the correct one is index 0)
+const WHY2 = {
+  b25: ['', 'זה בדיוק הכתיב השגוי שמופיע באתר.', 'חסרה בו אות אחת, והוא לא הכתיב הנכון של המילה.', 'האותיות לא מסודרות נכון, זו לא המילה running.'],
+  b26: ['', 'זה הכתיב השגוי שמופיע בדף המוצר.', 'חסרות בו אותיות, זו לא המילה stretch.', 'האותיות הפוכות, זו לא המילה stretch.'],
+  b27: ['', 'טקסט זמני לא אמור להישאר באתר חי.', 'שם המותג לא מחליף תיאור אמיתי של המוצרים.', 'במקום הזה צריך טקסט ולא תמונה.'],
+  b28: ['', 'זה הסכום שכתוב בדף המוצר, וזה בדיוק הבאג: הוא לא תואם לשקית.', 'משלוח חינם לא מופיע בשום מקום באתר.', 'הסכום בשקית הוא $8, לא $10.'],
+  b29: ['', 'זה הכתיב השגוי שמופיע בתפריט.', 'חסרה בו אות אחת.', 'יש בו אותיות מיותרות.'],
+  b30: ['', 'שם אדם אמור להכיל אותיות, ולכן אי אפשר לאשר הזמנה עם ספרות בלבד.', 'המערכת לא אמורה להמיר קלט בשקט בלי להודיע למשתמשת.', 'קלט לא תקין צריך להיעצר בהודעת שגיאה, לא לגרום לקריסה.'],
+  b31: ['', 'לא הוזן קוד, אז אין מה להחיל ואין סיבה להודיע על הצלחה.', 'הנחה אוטומטית היא לא התנהגות של שדה קוד קופון.', 'מעבר לתשלום נעשה מכפתור Checkout.'],
+  b32: ['', 'טופס ריק לא צריך להיחשב הזמנה תקינה.', 'מערכת לא ממלאת טפסים בשם המשתמשת.', 'אין סיבה לחזור לדף הבית, צריך להסביר מה חסר.'],
+  b33: ['', 'מידה אקראית היא ניחוש, והמשתמשת לא ביקשה אותו.', 'מוצר בלי מידה לא ניתן לשליחה.', 'מצב כזה אמור להיעצר בהודעה, לא בקריסה.'],
+  b34: ['', 'זה בדיוק הכשל: הטקסט כמעט נעלם על הרקע.', 'כפתור שקוף לא אמור להופיע בשורת הסינון.', 'כפתור בלי טקסט לא מסביר מה הוא עושה.'],
+  b35: ['', 'כפתור קטן וגבוה יותר הוא בדיוק מה שמופיע כרגע ולא נכון.', 'הכפתור חלק מהשורה ולא אמור לצאת ממנה.', 'הכפתור אמור להיות גלוי ופעיל.'],
+  b36: ['', 'מתיחה לרוחב היא בדיוק העיוות שמופיע באתר.', 'הקטנה לא פותרת את העיוות ביחס.', 'חיתוך לא נחשב מראה תקין של התמונה.'],
+  b37: ['', 'מרכז האייקון הוא בדיוק המקום שבו המונה מופיע בטעות.', 'מונה השקית שייך לאייקון השקית ולא לחיפוש.', 'המונה אמור להיות ליד האייקון ולא בתחתית העמוד.'],
+  b38: ['', 'המחיר לא אמור להופיע מעל שם המוצר.', 'כפתור Remove הוא פעולה נפרדת, המחיר לא אמור להסתיר אותו.', 'המחיר אמור להיות גלוי בתוך השורה.'],
+  b39: ['', 'המונה לא אמור לספור סוגי מוצרים אלא יחידות.', 'מונה כמות לא מציג סכום כספי.', 'המונה מתייחס לשקית ולא לקטלוג כולו.'],
+  b40: ['', 'מחיר יחידה בלבד הוא בדיוק הבאג: הכמות לא נלקחת בחשבון.', 'שורה צריכה להציג מחיר ולא רק כמות.', 'סכום כל השקית מופיע בנפרד בסיכום ההזמנה.'],
+  b41: ['', 'ההנחה בפועל כפולה מהמובטח.', 'הקוד נקרא FLOW10 והוא מבטיח 10%, לא 5%.', 'הקוד נקרא FLOW10 והוא מבטיח 10%, לא 15%.'],
+  b42: ['', 'כפול הוא בדיוק הבאג שמופיע באתר.', 'המועדפים לא קשורים לשקית.', 'מונה אמור להתעדכן לפי מה שנשמר, לא להישאר 0.'],
+  b19: ['', 'השקית נפתחת מהאייקון של השקית, לא מהלב.', 'מוסיפים לשקית מדף המוצר בלבד.', 'החיפוש נפתח מאייקון הזכוכית המגדלת.'],
+  b20: ['', 'בחירת צבע רק משנה את מה שמוצג. ההוספה לשקית נעשית בכפתור Add to bag.', 'מעבר לתשלום לא קורה מבחירת צבע.', 'בחירת צבע לא מוחקת שום אפשרות אחרת.'],
+  b21: ['', 'הוספה לשקית היא תפקיד של Add to bag ולא של הלב.', 'הלב הוא כפתור שמירה, לא שיתוף.', 'כפתור כזה לא מסיר מוצרים מהאתר.'],
+  b22: ['', 'הוספה לשקית נעשית מדף מוצר ולא מאייקון החשבון.', 'התשלום נפתח מהשקית, לא מהחשבון.', 'מוצרים בהנחה לא קשורים לאייקון החשבון.'],
+  b23: ['', 'הוספה לשקית נעשית מדף המוצר, לא מהכרטיס ברשימה.', 'שמירה למועדפים נעשית בלב ולא בלחיצה על הכרטיס.', 'התשלום נפתח רק מהשקית.'],
+  b24: ['', 'מידות מוסיפים בדף המוצר, לא מהפוטר.', 'התשלום נפתח מהשקית.', 'הרשמה לניוזלטר נעשית בטופס בפוטר.'],
+  b45: ['', 'הוספה לשקית נעשית מדף מוצר ולא מהתפריט.', 'התשלום נפתח רק מהשקית.', 'החשבון נפתח מהאייקון בכותרת, לא מקישור בתפריט.'],
+  b43: ['', 'הכפתור הזה לא פותח את השקית בלי להוסיף.', 'התשלום נפתח רק מהשקית.', 'רענון הדף הוא לא תפקידו של הכפתור.'],
+  b44: ['', 'הכפתור אמור להציג את כל המוצרים, לא רק קטגוריה אחת.', 'עמוד התשלום נפתח רק מהשקית.', 'החשבון נפתח מאייקון החשבון.'],
+  b1: ['', 'עמוד התשלום נפתח רק מהשקית אחרי שהמוצר כבר בה, לא מהכפתור הזה.', 'הוספה למועדפים היא תפקיד של כפתור הלב, לא של Add to bag.', 'רענון הדף לא מוסיף שום דבר לשקית, וזה לא מה שמצפים מכפתור הוספה.'],
+  b2: ['', 'השקית נפתחת מהאייקון של השקית, לא מהחיפוש.', 'חיפוש לא אמור להעביר לעמוד הבית אלא לאפשר להקליד מה מחפשים.', 'מוצרים בהנחה שייכים לקטגוריית Sale, לא לאייקון החיפוש.'],
+  b3: ['', 'עמוד החשבון נפתח מאייקון המשתמש, לא מהשקית.', 'מוסיפים מוצר מדף המוצר, לא מאייקון השקית.', 'אייקון בכותרת לא אמור לסגור את האתר.'],
+  b4: ['', 'הסרת מוצר נעשית בשקית, לא בבחירת מידה.', 'בחירת מידה רק מסמנת אותה. טבלת מידות היא קישור נפרד.', 'הצבע נבחר בנפרד בעזרת הגוונים, ובחירת מידה לא משפיעה עליו.'],
+  b5: ['', 'חלון התחברות לא קשור להרשמה לניוזלטר.', 'Subscribe רושם כתובת לרשימת תפוצה, הוא לא שולח הזמנה.', 'הרשמה לניוזלטר לא מעבירה לעמוד אחר. היא רק מציגה אישור.'],
+  b6: ['', 'עמוד התשלום זמין רק מתוך השקית.', 'החשבון נפתח מאייקון המשתמש, לא מהבאנר.', 'רענון האתר הוא לא מה שמצפים מכפתור קריאה לפעולה בבאנר.'],
+  b7: ['', 'זה בדיוק מה שקרה בפועל, וזה הבאג: השם "Low to High" מבטיח סדר עולה.', 'מיון לפי מחיר רק משנה את הסדר ולא מסנן לפי הנחות.', 'איפוס לברירת המחדל הוא תפקיד הכפתור Featured.'],
+  b8: ['', 'זה ההפך: Under $60 אומר מחיר נמוך מ-$60.', 'כפתור סינון אמור לשנות מה מוצג. להשאיר הכול כמו שהוא זו לא פעולה.', 'מיון לפי פופולריות הוא פעולה אחרת מסינון לפי מחיר.'],
+  b9: ['', 'הצבע שמוצג צריך להיות זה שנלחץ עכשיו, לא הצבע הקודם.', 'הוספה לשקית דורשת בחירת מידה ולחיצה על Add to bag.', 'בחירת צבע מחליפה את התמונה הקיימת. היא לא פותחת גלריה.'],
+  b10: ['', 'זה מה שקרה בפועל, וזה הבאג: כפתור + אמור להגדיל, לא להקטין.', 'הסרה נעשית בכפתור Remove, לא ב-+.', 'הוספת מוצר חדש נעשית מדף המוצר. ה-+ משנה רק את הכמות בשורה שלו.'],
+  b11: ['', 'זה מה שקרה בפועל, וזה הבאג: קוד הנחה אמור להוריד את המחיר.', 'ההנחה של FLOW10 היא על סכום המוצרים. היא לא משנה את דמי המשלוח.', 'קוד הנחה לא משנה מטבע.'],
+  b12: ['', 'זה מה שקרה בפועל, וזה הבאג: Remove של פריט אחד לא אמור לרוקן את השקית.', 'הסרה והעברה למועדפים הן שתי פעולות שונות.', 'Remove של פריט אחד לא נוגע בשאר הפריטים ולא מאפס כמויות.'],
+  b13: ['', '"retruns" היא בדיוק שגיאת הכתיב. זה לא הנוסח התקין.', 'המדיניות באתר היא החזרות (returns), לא החזרים כספיים (refunds).', 'המשלוח באתר עולה $8. הבאנר מדבר על החזרות.'],
+  b14: ['', '$89 הוא המחיר שהוצג בפועל, וזה הבאג: הוא שונה ממה שברשימה.', '$108 לא מופיע בשום מקום באתר. המחיר ברשימה הוא $98.', 'מוצר לא אמור להיות בחינם, והמחיר ברשימה הוא $98.'],
+  b15: ['', 'הצגת הצלחה על כתובת בלי @ היא בדיוק הבאג.', 'רישום כתובת לא תקינה פוגע ברשימת התפוצה ולכן לא אמור לקרות.', 'רענון הדף לא נותן למשתמשת משוב על הטעות. צריך הודעת שגיאה.'],
+  b16: ['', 'אישור הזמנה עם ZIP שמכיל אותיות הוא הבאג עצמו.', 'מערכת לא אמורה לתקן קלט בעצמה. היא צריכה לדרוש מהמשתמשת לתקן.', 'קריסה היא לא התנהגות רצויה. צריכה להיות הודעת שגיאה ברורה.'],
+  b17: ['', 'מיקום "מעל המחיר" הוא לא העיצוב. התגית נמצאת בפינת התמונה.', 'תגית משלימה את המוצר. היא אסור שתחליף את שמו.', 'תגית של מוצר שייכת לכרטיס המוצר, לא לתחתית העמוד.'],
+  b18: ['', 'Subtotal בלבד זה מה שהוצג בפועל, וזה הבאג: המשלוח חסר.', 'משלוח הוא רק חלק מהסכום ולא כולו.', 'כפל של Subtotal לא קשור לחישוב של הזמנה.'],
+};
+/* level 0: the same shop as level 1, with no bugs at all. The trainer opens level 1 from the tracking page. */
+const LEVEL0 = { name: 'היכרות עם החנות (בלי באגים)',
+  blurb: 'זו חנות FLOWLINE כשהכול עובד כמו שצריך. בשלב הזה אין באגים: דפדפי, פתחי מוצרים, בחרי צבע ומידה והוסיפי לשקית. כך תכירי איך החנות אמורה להתנהג לפני שמתחילים לחפש תקלות.',
+  news: LEVELS[0].news };
+const BUG = Object.fromEntries(BUGS.map(b => [b.id, b]));
+const lvlBugs = n => BUGS.filter(b => b.level === n);
+
+/* ---------- state ---------- */
+const S = {
+  view: 'home', pid: null, color: 'Black', size: null, sort: 'featured', filter: 'all',
+  sortBug: false, filterBug: false, colorBug: false, gender: null, cat: null, navOpen: null, navQuiet: false,
+  cart: [], promo: null, wish: new Set(), searchOpen: false, f: {}, nlMsg: null, msg: null,
+};
+let P = null; // player progress
+const memo = {};
+
+function newPlayer(name) {
+  return { name, level: 0, gate: false, finished: false, hints: 0, wrong: 0, intro: {}, bugs: {}, started: Date.now(), updated: Date.now() };
+}
+const bs = id => P.bugs[id] || (P.bugs[id] = { found: false, done: false, tries: 0, wrong: 0 });
+const doneCount = n => lvlBugs(n).filter(b => P.bugs[b.id] && P.bugs[b.id].done).length;
+const levelComplete = n => n > 0 && doneCount(n) === lvlBugs(n).length;
+const totalDone = () => BUGS.filter(b => P.bugs[b.id] && P.bugs[b.id].done).length;
+const bugActive = id => P && !P.pre && BUG[id].level === P.level;
+/* a level can be in its "pre" phase: the level's store, with no bugs, until the trainer starts it from the tracking page */
+const waiting = () => !!P && !P.finished && (P.level === 0 || !!P.pre);
+const pending = () => (P.level === 0 ? 1 : P.level);
+const gkey = (name, n) => nameKey(name) + (n <= 1 ? '' : ':' + n);
+
+/* ---------- persistence: local + cloud (db) ---------- */
+const K = n => 'flowline_bughunt_v3:' + (cloud.uid || 'local') + ':' + nameKey(n);
+const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } };
+const lsDel = k => { try { localStorage.removeItem(k); } catch { /* ignore */ } };
+
+const cloud = { db: null, user: null, uid: null, ok: false, canEdit: false, runs: {}, gates: {}, saving: false, again: false, err: false };
+const useCap = async n => { try { return window.claude && window.claude.use ? await window.claude.use(n) : null; } catch { return null; } };
+const cloudReady = (async () => {
+  cloud.user = await useCap('user');
+  cloud.db = await useCap('db');
+  try { if (cloud.user) { cloud.uid = await cloud.user.id(); cloud.canEdit = !!(await cloud.user.isOwner()); } } catch { /* ignore */ }
+  cloud.ok = !!(cloud.db && cloud.uid);
+  updateHud(); routeHash();
+})();
+
+function playerDoc() {
+  const b = {};
+  for (const id in P.bugs) { const s = P.bugs[id]; b[id] = { f: s.found ? 1 : 0, d: s.done ? 1 : 0, t: s.tries, w: s.wrong }; }
+  return { name: P.name, level: P.level, pre: !!P.pre, gate: !!P.gate, finished: !!P.finished, hints: P.hints, wrong: P.wrong, done: totalDone(), bugs: b, started: P.started, updated: P.updated };
+}
+let saveTimer = 0;
+function save() {
+  if (!P) return;
+  P.updated = Date.now();
+  lsSet(K(P.name), JSON.stringify(P));
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(pushCloud, 500);
+  updateHud();
+}
+async function pushCloud() {
+  if (!P || !cloud.ok) return;
+  if (cloud.saving) { cloud.again = true; return; }
+  cloud.saving = true;
+  try {
+    const ref = cloud.db.doc('players/' + cloud.uid);
+    let cur = {};
+    try { const s0 = await ref.get(); cur = (s0.exists ? s0.data() : null) || {}; } catch { /* first write */ }
+    cloud.runs = Object.assign({}, cur.runs || {}, cloud.runs);
+    cloud.gates = cur.gates || cloud.gates || {};
+    cloud.runs[nameKey(P.name)] = playerDoc();
+    await ref.set(Object.assign({}, cur, { runs: cloud.runs, updated: Date.now() }));
+    cloud.err = false;
+  } catch (e) {
+    cloud.err = true; cloud.ok = false;
+  }
+  cloud.saving = false;
+  updateHud();
+  applyGate();
+  if (cloud.again && cloud.ok) { cloud.again = false; pushCloud(); }
+}
+/* the trainer opens the levels from the tracking page; the flag lives in the player's own doc (field "gates") */
+const canStart = () => !!P && (P.gate || !cloud.ok);
+function applyGate() {
+  if (!waiting() || P.gate || !cloud.gates || !cloud.gates[gkey(P.name, pending())]) return;
+  P.gate = true; save();
+  toast(P.level === 0 ? 'המדריכה פתחה לך את השלבים' : `המדריכה פתחה לך את שלב ${P.level}`);
+  closeModal(true); openPre(true); /* the start message pops up even if another dialog was open */
+}
+let gateUnsub = null;
+function watchGate() {
+  if (gateUnsub) { try { gateUnsub(); } catch { /* ignore */ } gateUnsub = null; }
+  if (!cloud.ok || !cloud.db) return;
+  try {
+    gateUnsub = cloud.db.doc('players/' + cloud.uid).onSnapshot(snap => {
+      const d = snap && snap.exists ? snap.data() : null;
+      if (d && d.gates) { cloud.gates = d.gates; applyGate(); }
+    }, () => { /* ignore */ });
+  } catch { gateUnsub = null; }
+}
+function fromCloud(r) {
+  const p = newPlayer(r.name || r.email || '');
+  p.level = typeof r.level === 'number' ? r.level : 1; p.gate = !!r.gate; p.pre = !!r.pre; p.finished = !!r.finished; p.hints = r.hints || 0; p.wrong = r.wrong || 0;
+  p.started = r.started || Date.now(); p.updated = r.updated || Date.now();
+  for (const id in (r.bugs || {})) if (BUG[id]) { const s = r.bugs[id]; p.bugs[id] = { found: !!s.f, done: !!s.d, tries: s.t || 0, wrong: s.w || 0 }; }
+  for (let n = 1; n < p.level; n++) p.intro[n] = true;
+  return p;
+}
+async function loadCloudRun(name) {
+  await Promise.race([cloudReady, wait(3500)]);
+  if (!cloud.ok) return null;
+  try {
+    const snap = await Promise.race([cloud.db.doc('players/' + cloud.uid).get(), wait(4000).then(() => { throw new Error('timeout'); })]);
+    const d = snap.exists ? snap.data() : null;
+    cloud.runs = (d && d.runs) || {};
+    cloud.gates = (d && d.gates) || {};
+    const r = cloud.runs[nameKey(name)];
+    return r ? fromCloud(r) : null;
+  } catch { cloud.err = true; return null; }
+}
+
+/* ---------- gate / session ---------- */
+const NAME_OK = /^[\p{L}][\p{L}\p{M} '’.\-]{1,29}$/u;
+const normName = v => v.trim().replace(/\s+/g, ' ');
+const nameKey = v => normName(v).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_');
+$('#gateForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const v = normName($('#gmail').value);
+  const err = $('#gateErr');
+  if (!v) { err.textContent = 'נא להזין את השם שלך.'; return; }
+  if (!NAME_OK.test(v)) { err.textContent = 'נא להזין שם באורך 2 עד 30 תווים (אותיות, רווחים, גרש או מקף).'; return; }
+  err.textContent = '';
+  await enter(v);
+});
+async function enter(name) {
+  let local = null;
+  try { const raw = lsGet(K(name)); if (raw) local = JSON.parse(raw); } catch { /* ignore */ }
+  const remote = await loadCloudRun(name);
+  let p = local || null;
+  if (remote && (!p || (remote.updated || 0) >= (p.updated || 0))) p = remote;
+  const resumed = !!p;
+  P = p || newPlayer(name);
+  P.name = name; delete P.email;
+  if (waiting() && cloud.gates && cloud.gates[gkey(name, pending())]) P.gate = true;
+  if (!P.intro) P.intro = {};
+  resetStoreState();
+  watchGate();
+  $('#gate').hidden = true; $('#hud').hidden = false; $('#store').hidden = false;
+  save();
+  renderAll();
+  afterEnter(resumed);
+}
+function afterEnter(resumed) {
+  if (waiting()) { openPre(); return; }
+  if (resumed && !P.finished && !levelComplete(P.level)) toast('ברוכה השבה, ' + P.name + '! ממשיכה משלב ' + P.level);
+  if (P.finished) { openFinish(); return; }
+  if (levelComplete(P.level)) { openLevelComplete(); return; }
+  if (!P.intro[P.level]) openIntro(P.level);
+}
+let noAuto = false;
+function logout() {
+  noAuto = true; lsDel('flowline_bughunt_last_name'); closeModal(true); clearCrash();
+  if (gateUnsub) { try { gateUnsub(); } catch { /* ignore */ } gateUnsub = null; }
+  P = null; $('#hud').hidden = true; $('#store').hidden = true; $('#gate').hidden = false; $('#gmail').value = '';
+  document.documentElement.style.setProperty('--hud-h', '56px');
+}
+function resetStoreState() {
+  Object.assign(S, { view: 'home', pid: null, color: 'Black', size: null, sort: 'featured', filter: 'all', sortBug: false, filterBug: false, colorBug: false, gender: null, cat: null, navOpen: null, navQuiet: false, promo: null, searchOpen: false, f: {}, nlMsg: null, msg: null, _q: null, _rm: null });
+  S.cart = [];
+  if (P && P.level >= 2) seedCart();
+}
+function seedCart() {
+  if (S.cart.length >= 2) return;
+  S.cart = [{ pid: 'p3', color: 'Sand', size: 'M', qty: 2 }, { pid: 'p4', color: 'Black', size: 'M', qty: 1 }, { pid: 'p1', color: 'Sage', size: 'S', qty: 1 }];
+}
+
+/* ---------- HUD ---------- */
+function updateHud() {
+  const hud = $('#hud');
+  if (!P) return;
+  const lvl0 = waiting();
+  const L = lvl0 ? (P.level === 0 ? LEVEL0 : { name: LEVELS[P.level - 1].name + ' · חנות בלי באגים' }) : LEVELS[P.level - 1], bl = lvlBugs(P.level), nDone = doneCount(P.level);
+  const dots = h('div', { class: 'dots', role: 'img', 'aria-label': `נמצאו ${nDone} מתוך ${bl.length}` },
+    bl.map(b => h('i', { class: (P.bugs[b.id] && P.bugs[b.id].done) ? 'on' : (P.bugs[b.id] && P.bugs[b.id].found ? 'pend' : '') })));
+  const complete = levelComplete(P.level);
+  const cloudChip = cloud.ok ? h('span', { class: 'chip cloud', title: 'ההתקדמות נשמרת גם בענן, והמדריכה יכולה לעקוב' }, '☁ synced')
+    : h('span', { class: 'chip local', title: 'ההתקדמות נשמרת רק בדפדפן הזה' }, '💾 this device');
+  hud.replaceChildren(...[
+    h('span', { class: 'brand' }, 'BUG HUNT'),
+    h('span', { class: 'lvl' }, lvl0 ? (P.level === 0 ? 'שלב 0' : `לפני שלב ${P.level}`) : `שלב ${P.level}/${LEVELS.length}`, h('small', null, L.name)),
+    lvl0 ? null : dots,
+    h('span', { class: 'cnt' }, lvl0 ? (P.gate ? (P.level === 0 ? 'המדריכה פתחה את השלבים' : `המדריכה פתחה את שלב ${P.level}`) : cloud.ok ? (P.level === 0 ? 'ממתינה לפתיחת השלבים' : `ממתינה לפתיחת שלב ${P.level}`) : 'אפשר להתחיל') : `${nDone}/${bl.length} באגים`),
+    h('span', { class: 'sp' }),
+    lvl0 ? (canStart() ? h('button', { class: 'hbtn primary', onclick: startLevels }, `התחלת שלב ${pending()} ›`) : null)
+      : P.finished ? h('button', { class: 'hbtn', onclick: openFinish }, '🏆 סיכום')
+      : complete ? h('button', { class: 'hbtn primary', onclick: openLevelComplete }, 'לשלב הבא ›')
+      : null,
+    lvl0 ? null : h('button', { class: 'hbtn', onclick: openLog }, '📋 יומן באגים'),
+    h('button', { class: 'hbtn', onclick: () => (waiting() ? openPre() : openIntro(P.level, true)) }, 'ℹ︎ הוראות'),
+    cloudChip,
+    h('span', { class: 'chip', title: 'מחוברת בשם' }, '👤 ' + P.name),
+    h('button', { class: 'hbtn', onclick: logout }, 'יציאה')].filter(Boolean));
+  document.documentElement.style.setProperty('--hud-h', hud.offsetHeight + 'px');
+  markBugs();
+}
+new ResizeObserver(() => { const hud = $('#hud'); if (!hud.hidden) document.documentElement.style.setProperty('--hud-h', hud.offsetHeight + 'px'); }).observe($('#hud'));
+/* the tracking screen has no button anywhere in the game: it opens only from <page link>#tracker, and only for the page owner */
+let trackerOn = false;
+async function routeHash() {
+  if (location.hash === '#tracker') {
+    await cloudReady;
+    if (!cloud.canEdit || trackerOn) return;
+    trackerOn = true;
+    closeModal(true); $('#gate').hidden = true; $('#hud').hidden = true; $('#store').hidden = true;
+    openAdmin(true);
+  } else if (trackerOn) {
+    trackerOn = false; closeModal(true);
+    if (P) { $('#hud').hidden = false; $('#store').hidden = false; } else $('#gate').hidden = false;
+  }
+}
+window.addEventListener('hashchange', routeHash);
+
+function markBugs() {
+  document.querySelectorAll('[data-bug]').forEach(el => {
+    const id = (el.dataset.bug.split(' ').find(x => P && bugActive(x)) || ''), ok = !!id, s = P && P.bugs[id];
+    el.classList.toggle('bug-found', !!(ok && s && s.done));
+    el.classList.toggle('bug-pending', !!(ok && s && s.found && !s.done));
+  });
+}
+
+/* ---------- modal ---------- */
+const modalRoot = $('#modal');
+let modalState = null;
+function openModal(node, opt = {}) {
+  closeModal(true);
+  modalState = { onClose: opt.onClose, dismiss: opt.dismiss !== false, prev: document.activeElement };
+  node.setAttribute('role', 'dialog'); node.setAttribute('aria-modal', 'true'); node.setAttribute('tabindex', '-1');
+  modalRoot.replaceChildren(h('div', { class: 'backdrop', onmousedown: e => { if (e.target === e.currentTarget && modalState.dismiss) closeModal(); } }, node));
+  modalRoot.hidden = false;
+  const f = node.querySelector('[data-autofocus]') || node;
+  f.focus({ preventScroll: true });
+}
+function closeModal(silent) {
+  if (!modalState) return;
+  const m = modalState; modalState = null;
+  modalRoot.hidden = true; modalRoot.replaceChildren();
+  try { m.prev && m.prev.focus && m.prev.focus({ preventScroll: true }); } catch { /* ignore */ }
+  if (!silent && m.onClose) m.onClose();
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && modalState && modalState.dismiss) closeModal(); });
+const xBtn = () => h('button', { class: 'x', type: 'button', 'aria-label': 'סגירה', onclick: () => closeModal() }, '✕');
+
+/* ---------- popups ---------- */
+function startLevels() {
+  if (!waiting() || !canStart()) return;
+  closeModal(true);
+  if (P.level === 0) P.level = 1; else P.pre = false;
+  P.gate = true; save();
+  resetStoreState(); renderAll(); window.scrollTo(0, 0);
+  openIntro(P.level);
+}
+function openPre(announce) {
+  const ready = canStart(), n = pending(), first = P.level === 0, L = first ? LEVEL0 : LEVELS[n - 1];
+  openModal(h('div', { class: 'dlg' }, xBtn(),
+    h('span', { class: announce ? 'tag ok' : 'tag' }, announce ? '📣 הודעה מהמדריכה' : first ? 'שלב 0' : `לפני שלב ${n}`),
+    h('h2', { 'data-autofocus': '', tabindex: '-1' }, announce ? `המדריכה התחילה את שלב ${n}. אפשר להתחיל לחפש באגים!` : first ? LEVEL0.name : `שלב ${n}: ${L.name}, בלי באגים`),
+    h('p', { class: 'lead' }, first ? LEVEL0.blurb : `זו החנות כפי שהיא בשלב ${n}, כשהכול עובד כמו שצריך. אין באגים עכשיו. אפשר לדפדף, ללחוץ ולהכיר את מה שחדש לפני שמתחילים לחפש תקלות.`),
+    h('div', { class: 'news' }, h('b', null, first ? 'מה יש באתר' : '🆕 מה חדש בשלב הזה'), h('ul', null, L.news.map(x => h('li', null, x)))),
+    h('p', { class: 'lead' }, ready ? (P.gate && cloud.ok ? `המדריכה התחילה את שלב ${n}. לחצי על "התחלת שלב ${n}" כדי להתחיל לחפש באגים.` : `כשאת מוכנה, לחצי על "התחלת שלב ${n}".`) : (first ? 'כשהמדריכה תפתח את השלבים, יופיע כאן כפתור התחלה.' : `כשהמדריכה תתחיל את שלב ${n}, יופיע כאן כפתור התחלה.`)),
+    h('div', { class: 'row' },
+      ready ? h('button', { class: 'btn-lab', type: 'button', onclick: startLevels }, `התחלת שלב ${n}`) : null,
+      h('button', { class: ready ? 'btn-ghost' : 'btn-lab', type: 'button', onclick: () => closeModal() }, 'להכיר את החנות'))));
+}
+function openIntro0() { openPre(); }
+function openIntro(n, again) {
+  if (n === 0) { openPre(); return; }
+  const L = LEVELS[n - 1], c = lvlBugs(n).length;
+  openModal(h('div', { class: 'dlg' }, xBtn(),
+    h('span', { class: 'tag' }, `שלב ${n} מתוך ${LEVELS.length}`),
+    h('h2', { 'data-autofocus': '', tabindex: '-1' }, L.name),
+    h('p', { class: 'lead' }, L.blurb),
+    h('div', { class: 'news' }, h('b', null, n === 1 ? 'מה יש באתר בשלב הזה' : '🆕 מה חדש בשלב הזה'), h('ul', null, L.news.map(x => h('li', null, x)))),
+    h('dl', { class: 'kv' },
+      h('dt', null, 'המשימה'), h('dd', null, `למצוא את כל ${c} הבאגים בשלב. רק אחרי שמצאת את כולם אפשר לעבור לשלב הבא.`),
+      h('dt', null, 'איך'), h('dd', null, 'לחצי על אלמנטים באתר. כשתגלי תקלה יקפוץ חלון עם 2 שאלות אמריקאיות: סוג הבאג, ומה האלמנט היה אמור לעשות.')),
+    h('div', { class: 'row' }, h('button', { class: 'btn-lab', type: 'button', onclick: () => closeModal() }, again ? 'חזרה לאתר' : 'יוצאים לדרך'))),
+  { onClose: () => { if (!P.intro[n]) { P.intro[n] = true; save(); } } });
+}
+
+function optBtn(text, cls, mark, onclick, disabled, note) {
+  return h('button', { type: 'button', class: 'opt ' + (cls || ''), role: 'radio', 'aria-checked': cls === 'sel' || cls === 'good' ? 'true' : 'false', disabled, onclick }, h('span', { class: 'mk' }, mark || ''), h('span', null, text, note ? h('small', { class: 'why' }, 'למה זה לא נכון: ' + note) : null));
+}
+const variantNote = () => null; // variants are intentionally not disclosed to trainees
+function openBugPopup(id) {
+  const b = BUG[id], st = bs(id);
+  const m = memo[id] || (memo[id] = {
+    t: shuffle([b.type, ...shuffle(Object.keys(TYPES).filter(k => k !== b.type)).slice(0, 3)]),
+    o: shuffle(b.q2.o.map((t, i) => ({ t, ok: i === (b.q2.correct || 0), x: (WHY2[id] || [])[i] || '' }))),
+  });
+  const sel = { 1: null, 2: null }, lock = { 1: false, 2: false }, bad = { 1: new Map(), 2: new Map() };
+  let fb = null, success = false;
+  const root = h('div', { class: 'dlg' });
+  const idx = lvlBugs(b.level).indexOf(b) + 1;
+  function draw() {
+    root.replaceChildren();
+    root.append(xBtn());
+    if (success) {
+      root.append(h('span', { class: 'tag ok' }, '✓ באג תועד'),
+        h('h2', { 'data-autofocus': '', tabindex: '-1' }, 'כל הכבוד, מצאת את הבאג!'),
+        variantNote(b),
+        h('dl', { class: 'kv' },
+          h('dt', null, 'הבאג'), h('dd', null, b.title),
+          h('dt', null, 'סוג'), h('dd', null, T(b.type)),
+          h('dt', null, 'היה אמור'), h('dd', null, b.q2.o[b.q2.correct || 0]),
+          h('dt', null, 'למה זה באג'), h('dd', null, b.why)),
+        h('p', { class: 'lead' }, `התקדמות בשלב: ${doneCount(b.level)} מתוך ${lvlBugs(b.level).length}`),
+        h('div', { class: 'row' }, h('button', { class: 'btn-lab', type: 'button', onclick: () => closeModal() }, levelComplete(b.level) ? 'המשך' : 'חזרה לחיפוש')));
+      return;
+    }
+    root.append(h('span', { class: 'tag' }, `🐞 נמצאה תקלה! באג ${idx} מתוך ${lvlBugs(b.level).length}`),
+      h('h2', { 'data-autofocus': '', tabindex: '-1' }, 'מצאת משהו חשוד'),
+      variantNote(b),
+      h('p', { class: 'lead' }, 'ענִי על שתי השאלות כדי לתעד את הבאג.'));
+    [[1, 'איזה סוג באג זה?', m.t.map(k => ({ v: k, t: T(k), ok: k === b.type }))], [2, b.q2.p, m.o.map((o, i) => ({ v: i, t: o.t, ok: o.ok }))]].forEach(([q, prompt, opts]) => {
+      root.append(h('fieldset', { class: 'q' }, h('legend', null, `${q}. ${prompt}`),
+        h('div', { class: 'opts', role: 'radiogroup' }, opts.map(o => {
+          let cls = '', mark = '', note = '';
+          if (lock[q] && o.ok) { cls = 'good'; mark = '✓'; }
+          else if (bad[q].has(o.v)) { cls = 'bad'; mark = '✕'; note = bad[q].get(o.v); }
+          else if (sel[q] === o.v) cls = 'sel';
+          return optBtn(o.t, cls, mark, () => { if (lock[q]) return; sel[q] = o.v; fb = null; draw(); }, lock[q] || bad[q].has(o.v), note);
+        }))));
+    });
+    root.append(h('div', { class: 'fb ' + (fb ? fb.k : ''), role: 'status' }, fb ? fb.t : ''),
+      h('div', { class: 'row' }, h('button', { class: 'btn-lab', type: 'button', onclick: check }, 'בדיקת תשובות')));
+  }
+  function check() {
+    if ((sel[1] === null && !lock[1]) || (sel[2] === null && !lock[2])) { fb = { k: 'bad', t: 'נא לבחור תשובה בשתי השאלות.' }; draw(); return; }
+    st.tries++;
+    let wrong = 0;
+    [[1, m.t.map(k => ({ v: k, ok: k === b.type }))], [2, m.o.map((o, i) => ({ v: i, ok: o.ok }))]].forEach(([q, opts]) => {
+      if (lock[q]) return;
+      const chosen = opts.find(o => o.v === sel[q]);
+      if (chosen && chosen.ok) lock[q] = true;
+      else {
+        const note = q === 1
+          ? `${T(sel[q])}: ${TYPE_DEF[sel[q]]}. בבאג הזה: ${b.why}`
+          : (m.o[sel[q]].x || 'זו לא ההתנהגות שמצפים לה מהאלמנט הזה.');
+        bad[q].set(sel[q], note); sel[q] = null; wrong++;
+      }
+    });
+    st.wrong += wrong; P.wrong += wrong;
+    if (lock[1] && lock[2]) { st.done = true; success = true; }
+    else fb = { k: 'bad', t: (wrong === 2 ? 'שתי התשובות לא נכונות.' : 'אחת התשובות לא נכונה.') + ' ההסבר מופיע מתחת לתשובה, ואז אפשר לנסות שוב.' };
+    save(); draw(); markBugs(); renderStoreKeep();
+    const first = root.querySelector('.opt.bad'); if (first && !success) first.scrollIntoView({ block: 'nearest' });
+  }
+  draw();
+  openModal(root, { onClose: () => afterBugClosed(id) });
+}
+function afterBugClosed(id) {
+  const b = BUG[id], st = bs(id);
+  clearCrash();
+  if (st.done) { if (b.fixup) b.fixup(); }
+  renderStore();
+  if (st.done && levelComplete(b.level)) openLevelComplete();
+}
+function openFound(id) {
+  const b = BUG[id], idx = lvlBugs(b.level).indexOf(b) + 1;
+  openModal(h('div', { class: 'dlg' }, xBtn(),
+    h('span', { class: 'tag ok' }, `✓ באג ${idx} מתוך ${lvlBugs(b.level).length}`),
+    h('h2', { 'data-autofocus': '', tabindex: '-1' }, 'מצאת את הבאג הזה'),
+    h('p', { class: 'lead' }, 'כבר תיעדת אותו. לא צריך לדווח עליו שוב.'), variantNote(b),
+    h('dl', { class: 'kv' },
+      h('dt', null, 'הבאג'), h('dd', null, b.title),
+      h('dt', null, 'סוג'), h('dd', null, T(b.type)),
+      h('dt', null, 'היה אמור'), h('dd', null, b.q2.o[b.q2.correct || 0])),
+    h('div', { class: 'row' }, h('button', { class: 'btn-lab', type: 'button', onclick: () => closeModal() }, 'חזרה לחיפוש'))));
+}
+function openLog() {
+  const items = BUGS.filter(b => P.bugs[b.id] && P.bugs[b.id].done);
+  openModal(h('div', { class: 'dlg' }, xBtn(),
+    h('span', { class: 'tag' }, '📋 יומן באגים'),
+    h('h2', { 'data-autofocus': '', tabindex: '-1' }, `${items.length} באגים תועדו מתוך ${BUGS.length}`),
+    items.length ? h('ul', { class: 'loglist' }, items.map(b => h('li', null, h('span', { class: 'ico' }, '🐞'), h('div', null, b.title, h('small', null, `שלב ${b.level} · ${T(b.type)}`)))))
+      : h('p', { class: 'lead' }, 'עוד לא תועדו באגים. הם יופיעו כאן אחרי שתמצאי אותם.'),
+    h('div', { class: 'row' }, h('button', { class: 'btn-lab', type: 'button', onclick: () => closeModal() }, 'סגירה'))));
+}
+function stats() {
+  const n = P.level, w = lvlBugs(n).reduce((a, b) => a + (P.bugs[b.id] ? P.bugs[b.id].wrong : 0), 0);
+  return h('div', { class: 'stats' },
+    h('div', { class: 'stat' }, h('b', null, `${doneCount(n)}/${lvlBugs(n).length}`), h('span', null, 'באגים נמצאו')),
+    h('div', { class: 'stat' }, h('b', null, w), h('span', null, 'תשובות שגויות בשלב')),
+    h('div', { class: 'stat' }, h('b', null, `${P.level}/${LEVELS.length}`), h('span', null, 'שלב')));
+}
+function openLevelComplete() {
+  const last = P.level >= LEVELS.length;
+  openModal(h('div', { class: 'dlg' }, xBtn(),
+    h('span', { class: 'tag ok' }, `✓ שלב ${P.level} הושלם`),
+    h('h2', { 'data-autofocus': '', tabindex: '-1' }, 'מצאת את כל הבאגים בשלב!'),
+    h('p', { class: 'lead' }, last ? 'זה היה השלב האחרון. אפשר לסכם.' : `הבא: שלב ${P.level + 1}, ${LEVELS[P.level].name}. קודם תכירי את החנות בלי באגים, והמדריכה תתחיל לך את השלב.`),
+    stats(),
+    h('div', { class: 'row' }, h('button', { class: 'btn-lab', type: 'button', onclick: advance }, last ? 'לסיכום' : 'לשלב הבא'), h('button', { class: 'btn-ghost', type: 'button', onclick: () => closeModal() }, 'עוד רגע באתר'))));
+}
+function advance() {
+  closeModal(true); clearCrash();
+  if (P.level >= LEVELS.length) { P.finished = true; save(); renderAll(); openFinish(); return; }
+  P.level++; P.pre = true; P.gate = !cloud.ok; save();
+  resetStoreState(); renderAll(); window.scrollTo(0, 0);
+  openPre();
+}
+function openFinish() {
+  const w = BUGS.reduce((a, b) => a + (P.bugs[b.id] ? P.bugs[b.id].wrong : 0), 0);
+  openModal(h('div', { class: 'dlg' }, xBtn(),
+    h('span', { class: 'tag ok' }, '🏆 סיימת'),
+    h('h2', { 'data-autofocus': '', tabindex: '-1' }, 'סיימת את כל ' + LEVELS.length + ' השלבים'),
+    h('p', { class: 'lead' }, 'מצאת ותיעדת את כל הבאגים: קריסות, תקלות פונקציונליות, טקסט, ולידציה, תצוגה וחישובים. בדיוק מה שבודקת תוכנה עושה כל יום.'),
+    h('div', { class: 'stats' },
+      h('div', { class: 'stat' }, h('b', null, `${totalDone()}/${BUGS.length}`), h('span', null, 'באגים נמצאו')),
+      h('div', { class: 'stat' }, h('b', null, w), h('span', null, 'תשובות שגויות')),
+      h('div', { class: 'stat' }, h('b', null, LEVELS.length + '/' + LEVELS.length), h('span', null, 'שלבים'))),
+    h('div', { class: 'row' }, h('button', { class: 'btn-lab', type: 'button', onclick: () => closeModal() }, 'סגירה'))));
+}
+
+/* ---------- admin / tracking view (visible only to the page owner) ---------- */
+let admUnsub = null;
+function adminCard(r) {
+  const bugsOf = r.bugs || {};
+  const isDone = id => !!(bugsOf[id] && bugsOf[id].d);
+  const done = BUGS.filter(b => isDone(b.id)).length;
+  const lvl = Math.min(Math.max(typeof r.level === 'number' ? r.level : 1, 0), LEVELS.length);
+  const waiting = (lvl === 0 || !!r.pre) && !r.finished, tgt = lvl === 0 ? 1 : lvl, eff = r.pre ? lvl - 1 : lvl;
+  const gateOpen = !!((r._gates && r._gates[r._key + (tgt <= 1 ? '' : ':' + tgt)]) || r.gate);
+  const curMissing = lvlBugs(lvl).filter(b => !isDone(b.id));
+  const fmt = ts => ts ? new Date(ts).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' }) : '-';
+  const row = b => h('li', null, b.title, h('small', null, `${T(b.type)} · איפה לחפש: ${b.hint}`));
+  const perLevel = LEVELS.map(L => `שלב ${L.n}: ${lvlBugs(L.n).filter(b => isDone(b.id)).length}/${lvlBugs(L.n).length}`).join('  ·  ');
+  const later = LEVELS.filter(L => L.n > eff).map(L => h('details', null, h('summary', null, `שלב ${L.n}: ${L.name} (${lvlBugs(L.n).length} באגים עוד לא הגיעה אליהם)`),
+    h('ul', { class: 'alist' }, lvlBugs(L.n).map(row))));
+  return h('div', { class: 'acard' },
+    h('h3', null, r.name || r.email || '(ללא שם)', h('small', null, r.finished ? '🏆 סיימה את כל השלבים' : waiting ? (lvl === 0 ? (gateOpen ? 'לפני שלב 1 (חנות בלי באגים). התחלת לה את שלב 1, ממתינה שתתחיל' : 'לפני שלב 1 (חנות בלי באגים), ממתינה שתתחילי לה את שלב 1') : (gateOpen ? `לפני שלב ${lvl} (חנות בלי באגים). התחלת לה את השלב, ממתינה שתתחיל` : `סיימה את שלב ${lvl - 1}. עכשיו בחנות בלי באגים, ממתינה שתתחילי לה את שלב ${lvl}`)) : `נמצאת בשלב ${lvl} מתוך ${LEVELS.length}: ${LEVELS[lvl - 1].name}`)),
+    h('div', { class: 'abar', role: 'img', 'aria-label': `${done} מתוך ${BUGS.length}` }, h('i', { style: `width:${Math.round(done / BUGS.length * 100)}%` })),
+    h('div', { class: 'arow' }, h('span', null, `${done}/${BUGS.length} באגים סה"כ`), h('span', null, `תשובות שגויות: ${r.wrong || 0}`), h('span', null, `פעילות אחרונה: ${fmt(r.updated)}`), h('span', null, `התחילה: ${fmt(r.started)}`)),
+    h('div', { class: 'arow', style: 'margin-top:4px' }, h('span', null, perLevel)),
+    waiting ? h('div', { class: 'arow', style: 'margin-top:8px' }, gateOpen ? h('span', null, lvl === 0 ? '✓ שלב 1 פתוח עבורה' : `✓ שלב ${lvl} פתוח עבורה`) : h('button', { class: 'btn-lab', type: 'button', onclick: e => openGateFor(r, e.currentTarget, tgt) }, lvl === 0 ? '▶ התחלת שלב 1 עבורה' : `▶ התחלת שלב ${lvl} עבורה`))
+    : r.finished ? null : h('details', { open: '' }, h('summary', null, curMissing.length ? `באגים שחסרים לה בשלב ${lvl} (${curMissing.length})` : `כל הבאגים בשלב ${lvl} נמצאו, ממתינה למעבר שלב`),
+      curMissing.length ? h('ul', { class: 'alist' }, curMissing.map(row)) : null),
+    r.finished ? null : later);
+}
+async function openGateFor(r, btn, n) {
+  if (!cloud.db || !r._uid) return;
+  if (btn) btn.disabled = true;
+  try {
+    const ref = cloud.db.doc('players/' + r._uid);
+    const s0 = await ref.get(), cur = (s0.exists ? s0.data() : null) || {};
+    const g = Object.assign({}, cur.gates || {}); g[r._key + (n <= 1 ? '' : ':' + n)] = Date.now();
+    await ref.set(Object.assign({}, cur, { gates: g }));
+    toast((n <= 1 ? 'השלבים נפתחו עבור ' : `שלב ${n} הותחל עבור `) + (r.name || ''));
+  } catch { if (btn) btn.disabled = false; toast('לא הצלחתי לפתוח את השלבים. נסי שוב.'); }
+}
+function openAdmin(page) {
+  const body = h('div', null, h('p', { class: 'lead' }, 'טוען נתונים…'));
+  const root = h('div', { class: 'dlg wide' }, page ? null : xBtn(), h('span', { class: 'tag' }, '📊 מעקב (גלוי רק לך)'), h('h2', { 'data-autofocus': '', tabindex: '-1' }, 'איפה כל משתתפת נמצאת'), body);
+  openModal(root, { dismiss: !page, onClose: () => { if (admUnsub) { admUnsub(); admUnsub = null; } } });
+  if (page) root.append(h('div', { class: 'row' }, h('button', { class: 'btn-ghost', type: 'button', onclick: () => { location.hash = ''; routeHash(); } }, 'יציאה ממסך המעקב')));
+  if (!cloud.canEdit) { body.replaceChildren(h('p', { class: 'lead' }, 'מסך המעקב זמין רק לבעלת הדף.')); return; }
+  if (!cloud.db) { body.replaceChildren(h('p', { class: 'lead' }, 'מסד הנתונים לא זמין כרגע. המעקב עובד רק כשפותחים את הדף מתוך Claude.')); return; }
+  let t = setTimeout(() => body.append(h('p', { class: 'lead' }, 'לא הצלחתי להגיע לנתונים עדיין. אם זה נמשך, נסי לפתוח שוב.')), 10000);
+  admUnsub = cloud.db.collection('players').onSnapshot(snap => {
+    clearTimeout(t);
+    const rows = [];
+    snap.docs.forEach(d => { const dd = d.data() || {}, runs = dd.runs || {}, gates = dd.gates || {}; for (const k in runs) rows.push(Object.assign({}, runs[k], { _uid: d.id, _key: k, _gates: gates })); });
+    rows.sort((a, b) => (b.updated || 0) - (a.updated || 0));
+    if (!rows.length) { body.replaceChildren(h('p', { class: 'lead' }, 'עדיין אף משתתפת לא נכנסה. כל משתתפת צריכה להיות מחוברת ל-Claude עם הרשאת Contributor על הדף.')); return; }
+    body.replaceChildren(h('p', { class: 'lead' }, `${rows.length} משתתפות. הרשימה מתעדכנת בזמן אמת.`), ...rows.map(adminCard));
+  }, () => { clearTimeout(t); body.replaceChildren(h('p', { class: 'lead' }, 'אין הרשאה לקרוא את הנתונים. רק בעלת הדף יכולה לראות את המעקב.')); });
+}
+
+/* ---------- crash simulation ---------- */
+const crashEl = $('#crash');
+function crash(kind, title, detail) {
+  crashEl.className = kind; crashEl.hidden = false;
+  crashEl.replaceChildren();
+  if (kind === 'error') crashEl.append(h('div', { class: 'cbox' }, h('h3', null, title), h('pre', null, detail), h('button', { type: 'button', onclick: clearCrash }, 'Reload page')));
+  else if (kind === 'freeze') crashEl.append(h('div', { class: 'cbox', style: 'text-align:center' }, h('div', { class: 'spin' }), h('h3', { style: 'color:#333' }, title), h('div', null, detail)));
+  else if (kind === 'blank') crashEl.append(h('div', { class: 'cbox', style: 'text-align:center' }, h('div', { style: 'font-size:14px' }, title + ' · ' + detail)));
+  else crashEl.append(h('div', { class: 'cbox' }, h('h1', null, title), h('div', null, detail)));
+}
+function clearCrash() { crashEl.hidden = true; crashEl.replaceChildren(); }
+function flash(el) { if (!el) return; el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, 2200); }
+
+/* ---------- the bug click interceptor (runs before the store's own handlers) ---------- */
+document.addEventListener('click', e => {
+  if (!P || P.pre || modalState) return;
+  const el = e.target.closest && e.target.closest('[data-bug]');
+  if (!el || !$('#store').contains(el)) return;
+  const id = el.dataset.bug.split(' ').filter(x => BUG[x] && BUG[x].level === P.level).find(x => !BUG[x].when || BUG[x].when(el)), b = BUG[id];
+  if (!b) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const st = bs(id);
+  if (st.done) { openFound(id); return; }
+  st.found = true; save();
+  b.trigger(el);
+  markBugs();
+  setTimeout(() => { if (P && !modalState) openBugPopup(id); }, ['crash'].includes(b.type) ? 900 : 650);
+}, true);
+
+/* ---------- store rendering ---------- */
+const money = n => '$' + n.toFixed(2).replace(/\.00$/, '');
+const bagCount = () => S.cart.reduce((a, i) => a + i.qty, 0);
+const ICON = {
+  search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
+  heart: '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z"/></svg>',
+  user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>',
+  bag: '<svg viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6L5 8z"/><path d="M9 8V6a3 3 0 016 0v2"/></svg>',
+};
+function productSorted() {
+  let list = visibleProducts().filter(p => (!S.gender || p.g === S.gender || p.g === 'All') && (!S.cat || p.c === S.cat));
+  if (S.filter === 'u60') list = list.filter(p => S.filterBug ? p.price <= 130 : p.price <= 60);
+  if (S.sort === 'low') list.sort((a, b) => S.sortBug ? b.price - a.price : a.price - b.price);
+  else if (S.sort === 'high') list.sort((a, b) => b.price - a.price);
+  return list;
+}
+const lvF = () => (P ? P.level : 0); /* which features exist */
+const lv = () => (P && !P.pre ? P.level : 0); /* which bugs are present (none while waiting) */
+const visibleProducts = () => (lvF() <= 1 ? PRODUCTS.slice(0, 6) : PRODUCTS);
+const featuresFor = n => ['sort bagctl'.repeat(n >= 2 ? 1 : 0), n >= 3 ? 'nav' : '', n >= 4 ? 'checkout' : '', n >= 5 ? 'badges' : '', n >= 6 ? 'wishlist' : ''].join(' ').trim();
+function headerHTML() {
+  const L = lv();
+  return `
+  <div class="annc"><span data-bug="b13">${L === 3 ? 'Free retruns within 30 days' : 'Free returns within 30 days'}</span></div>
+  <header class="top">
+    <nav class="main${S.navQuiet ? ' quiet' : ''}" aria-label="Main">${['Women', 'Men'].map(g => `
+      <div class="navitem"><button data-act="navmenu" data-g="${g}" aria-haspopup="true" aria-expanded="${S.navOpen === g}">${g}</button>
+        <div class="menu${S.navOpen === g ? ' open' : ''}" role="menu" aria-label="${g} categories">
+          <button role="menuitem" data-act="cat" data-g="${g}" data-c="">Shop all ${g}</button>
+          ${NAV_CATS.map(c => `<button role="menuitem" data-act="cat" data-g="${g}" data-c="${c}">${c}</button>`).join('')}
+        </div></div>`).join('')}
+      <div class="navitem"><button data-act="cat" data-g="" data-c="Accessories" data-bug="b29">${L === 3 ? 'Accesories' : 'Accessories'}</button></div>
+      <div class="navitem"><button data-act="nav" data-bug="b45">Sale</button></div></nav>
+    <button class="logo" data-act="logo" aria-label="Flowline home">FLOWLINE</button>
+    <div class="icons">
+      <button class="ibtn" data-act="search" data-bug="b2" aria-label="Search">${ICON.search}</button>
+      <button class="ibtn" data-act="wishlist" data-bug="b19" aria-label="Wishlist">${ICON.heart}${S.wish.size ? `<span class="cnt-b" data-bug="b42">${L === 6 ? S.wish.size * 2 : S.wish.size}</span>` : ''}</button>
+      <button class="ibtn" data-act="account" data-bug="b22" aria-label="Account">${ICON.user}</button>
+      <button class="ibtn" data-act="bag" data-bug="b3" aria-label="Bag, ${bagCount()} items">${ICON.bag}${bagCount() ? `<span class="cnt-b${L === 5 ? ' misplaced' : ''}" data-bug="b37 b39">${L === 6 ? S.cart.length : bagCount()}</span>` : ''}</button>
+    </div>
+  </header>
+  ${S.searchOpen ? `<div class="searchbar"><input data-model="q" id="q" type="search" placeholder="Search Flowline" aria-label="Search Flowline" value="${(S.f.q || '').replace(/"/g, '&quot;')}"><div id="sr"></div></div>` : ''}`;
+}
+function footerHTML() {
+  const m = S.nlMsg;
+  return `
+  <div class="values"><div class="in">
+    <div><h4>Free returns</h4><p>Not feeling it? Send it back within 30 days.</p></div>
+    <div><h4>Made to move</h4><p data-bug="b27">${lv() === 3 ? 'Lorem ipsum dolor sit amet, consectetur adipiscing elit.' : 'Fabrics tested through every sweaty, stretchy mile.'}</p></div>
+    <div><h4>Fits real life</h4><p>Sizes XS to XL, designed for the way you actually train.</p></div>
+  </div></div>
+  <footer class="ft"><div class="in">
+    <div><h5>Join the list</h5><div style="font-size:14px;color:#b9b5ac">New drops and member-only offers.</div>
+      <div class="nl"><input data-model="nl" type="text" inputmode="email" placeholder="Email address" aria-label="Email address" value="${(S.f.nl || '').replace(/"/g, '&quot;')}"><button data-act="subscribe" data-bug="b5 b15">Subscribe</button></div>
+      <div class="nlmsg" role="status" style="color:${m && m.ok ? '#7be0ae' : '#ff9d96'}">${m ? m.t : ''}</div></div>
+    <div><h5>Shop</h5><a>Women</a><a>Men</a><a>Accessories</a><a>Sale</a></div>
+    <div><h5>Help</h5><a>Shipping</a><a>Returns</a><a role="link" tabindex="0" data-act="sizeguide" data-bug="b24" style="cursor:pointer">Size guide</a><a>Contact</a></div>
+    <div><h5>Flowline</h5><a>Our story</a><a>Sustainability</a><a>Careers</a></div>
+  </div><div class="copy-r">© Flowline, a fictional store built for software-testing practice. No real orders are placed and no payment details are collected.</div></footer>`;
+}
+function homeHTML() {
+  const list = productSorted(), L = lv();
+  return `
+  <section class="hero">
+    <svg class="art" viewBox="0 0 1200 520" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><circle cx="930" cy="150" r="170" fill="#f7f5f1" opacity=".55"/><path d="M0 430 Q300 330 600 400 T1200 340 V520 H0Z" fill="#17443a" opacity=".22"/><path d="M0 470 Q320 390 640 450 T1200 410 V520 H0Z" fill="#17443a" opacity=".35"/></svg>
+    <div class="copy"><h1>Move like<br>it's yours</h1><p data-bug="b25">Technical layers for ${L === 3 ? 'runing' : 'running'}, lifting and everything in between.</p><button class="btn" data-act="shop" data-bug="b6 b44">Shop now</button></div>
+  </section>
+  <section class="section" id="grid">
+    <h2>${S.gender || S.cat ? [S.gender, S.cat].filter(Boolean).join(' · ') : 'New arrivals'}</h2>
+    ${S.gender || S.cat ? '<button class="pill" data-act="clearcat">✕ Show all products</button>' : ''}
+    <div class="toolbar">
+      <div class="grp"><span class="lbl">Sort</span>
+        <button class="pill ${S.sort === 'featured' ? 'on' : ''}" data-act="sort" data-v="featured">Featured</button>
+        <button class="pill ${S.sort === 'low' ? 'on' : ''}" data-act="sort" data-v="low" data-bug="b7">Price: Low to High</button>
+        <button class="pill ${S.sort === 'high' ? 'on' : ''}" data-act="sort" data-v="high">Price: High to Low</button></div>
+      <div class="grp"><span class="lbl">Filter</span>
+        <button class="pill ${S.filter === 'all' ? 'on' : ''}" data-act="filter" data-v="all">All</button>
+        <button class="pill ${S.filter === 'u60' ? 'on' : ''}${L === 5 ? ' lowc' : ''}" data-act="filter" data-v="u60" data-bug="b8 b34">Under $60</button></div>
+    </div>
+    ${list.length ? '' : '<div class="empty">No products match these filters.</div>'}
+    <div class="grid">${list.map(p => `
+      <article class="card">
+        <div class="card-media${p.id === 'p2' && L === 5 ? ' stretch' : ''}" role="link" tabindex="0" data-act="open" data-pid="${p.id}" ${p.id === 'p2' ? 'data-bug="b36 b23"' : ''} aria-label="${p.name}">${garment(p.type, p.color, p.name)}${p.id === 'p5' && L !== 5 ? '<span class="badge">NEW</span>' : ''}</div>
+        <div class="card-info">${p.id === 'p5' && L === 5 ? '<span class="badge overlap" data-bug="b17">NEW</span>' : ''}<button class="nm" data-act="open" data-pid="${p.id}" ${p.id === 'p2' ? 'data-bug="b23"' : ''}>${p.name}</button><span class="pr">${money(p.price)}</span></div>
+        <div class="meta">${metaOf(p)} · 4 colors</div>
+      </article>`).join('')}</div>
+  </section>`;
+}
+function pdpHTML() {
+  const p = PBY[S.pid], L = lv();
+  const shown = S.colorBug ? 'Clay' : S.color;
+  const price = p.id === 'p1' && L === 6 ? 89 : p.price;
+  const wished = S.wish.has(p.id);
+  return `
+  <div class="pdp">
+    <div><button class="crumb" data-act="home">‹ All products</button><div class="gallery">${garment(p.type, shown, p.name + ' in ' + shown)}</div></div>
+    <div>
+      <h1>${p.name}</h1>
+      <div class="price" ${p.id === 'p1' ? 'data-bug="b14"' : ''}>${money(price)}</div>
+      <h3>Color: <span id="cl">${shown}</span></h3>
+      <div class="swatches">${Object.keys(COLORS).map(c => `<button class="sw ${S.color === c ? 'on' : ''}" data-act="color" data-v="${c}" ${c === 'Sage' ? 'data-bug="b9"' : c === 'Clay' ? 'data-bug="b20"' : ''} aria-label="${c}" aria-pressed="${S.color === c}"><i style="background:${COLORS[c]}"></i></button>`).join('')}</div>
+      <h3>Size</h3>
+      <div class="sizes">${sizesFor(p).map(s => `<button class="size ${S.size === s ? 'on' : ''}" data-act="size" data-v="${s}" ${s === 'M' ? 'data-bug="b4"' : ''} aria-pressed="${S.size === s}">${s}</button>`).join('')}</div>
+      <div class="add-row"><button class="btn brand" data-act="add" data-bug="b1 b33 b43">Add to bag</button><button class="heart ${wished ? 'on' : ''}${L === 5 ? ' misaligned' : ''}" data-act="wish" data-bug="b21 b35" aria-label="Save to wishlist" aria-pressed="${wished}">${ICON.heart}</button></div>
+      <div class="msg ${S.msg ? S.msg.k : ''}" role="status">${S.msg ? S.msg.t : ''}</div>
+      <details open><summary>Details</summary><p data-bug="b26">Lightweight, four-way ${L === 3 ? 'strech' : 'stretch'} fabric with a soft brushed inside. Designed for training, built for everyday.</p></details>
+      <details><summary>Fabric & care</summary><p>88% recycled nylon, 12% elastane. Machine wash cold, tumble dry low.</p></details>
+      <details><summary>Shipping & returns</summary><p data-bug="b28">Standard shipping ${L === 3 ? '$5' : '$8'}. Free returns within 30 days.</p></details>
+    </div>
+  </div>`;
+}
+function totals() {
+  const sub = S.cart.reduce((a, i) => a + PBY[i.pid].price * i.qty, 0);
+  const rate = lv() === 6 ? 0.2 : 0.1;
+  const disc = S.promo === 'ok' ? sub * rate : S.promo === 'bug' ? -sub * 0.1 : 0;
+  const ship = S.cart.length ? SHIPPING : 0;
+  const total = lv() === 6 ? sub - disc : sub - disc + ship;
+  return { sub, disc, ship, total };
+}
+function summaryHTML(withPromo, cta) {
+  const t = totals();
+  return `<aside class="summary"><h2>Order summary</h2>
+    <div class="srow"><span>Subtotal</span><span>${money(t.sub)}</span></div>
+    ${S.promo ? `<div class="srow" data-bug="b41"><span>Promo FLOW10</span><span>${t.disc >= 0 ? '−' : '+'}${money(Math.abs(t.disc))}</span></div>` : ''}
+    <div class="srow"><span>Shipping</span><span>${t.ship ? money(t.ship) : '—'}</span></div>
+    <div class="srow total" data-bug="b18"><span>Total</span><span>${money(t.total)}</span></div>
+    ${withPromo ? `<div class="promo-box"><div class="promo"><input data-model="promo" type="text" placeholder="Promo code" aria-label="Promo code" value="${(S.f.promo || '').replace(/"/g, '&quot;')}"><button data-act="promo" data-bug="b11 b31">Apply</button></div><div class="hint-s">Use code FLOW10 for 10% off your order.</div><div class="msg ${S.msg ? S.msg.k : ''}" role="status">${S.msg ? S.msg.t : ''}</div></div>` : ''}
+    ${cta}</aside>`;
+}
+function bagHTML() {
+  if (!S.cart.length) return `<div class="ok-big"><h1>Your bag is empty</h1><p>Add something you love, then come back.</p><button class="btn" data-act="home">Continue shopping</button></div>`;
+  return `<div class="bagpage"><h1>Your bag (${bagCount()})</h1>
+    <div>${S.cart.map((it, i) => { const p = PBY[it.pid]; return `
+      <div class="line-item"><div class="th">${garment(p.type, it.color, p.name)}</div>
+        <div><div class="nm">${p.name}</div><div class="opt-t">${it.color} · Size ${it.size}</div>
+          <div><span class="qty"><button data-act="qminus" data-i="${i}" aria-label="Decrease quantity">−</button><span>${it.qty}</span><button data-act="qplus" data-i="${i}" ${i === 0 ? 'data-bug="b10"' : ''} aria-label="Increase quantity">+</button></span>
+          <button class="rm" data-act="remove" data-i="${i}" data-bug="b12">Remove</button></div></div>
+        <div class="lp${lv() === 5 && i === 0 ? ' overlap' : ''}" ${i === 0 ? 'data-bug="b38 b40"' : ''}>${money(p.price * (lv() === 6 ? 1 : it.qty))}</div></div>`; }).join('')}</div>
+    ${summaryHTML(true, '<button class="btn brand block cta-checkout" data-act="checkout" style="margin-top:14px">Checkout</button>')}</div>`;
+}
+function checkoutHTML() {
+  const v = k => (S.f[k] || '').replace(/"/g, '&quot;');
+  return `<div class="bagpage"><h1>Checkout</h1>
+    <div class="form">
+      <div class="fld"><label for="f-name">Full name</label><input id="f-name" data-model="name" value="${v('name')}" autocomplete="off"></div>
+      <div class="fld"><label for="f-addr">Address</label><input id="f-addr" data-model="addr" value="${v('addr')}" autocomplete="off"></div>
+      <div class="fld"><label for="f-city">City</label><input id="f-city" data-model="city" value="${v('city')}" autocomplete="off"></div>
+      <div class="fld"><label for="f-zip">ZIP code</label><input id="f-zip" data-model="zip" value="${v('zip')}" autocomplete="off" inputmode="numeric"></div>
+      <div class="msg ${S.msg ? S.msg.k : ''}" role="status">${S.msg ? S.msg.t : ''}</div>
+    </div>
+    ${summaryHTML(false, '<button class="btn brand block" data-act="place" data-bug="b16 b30 b32" style="margin-top:14px">Place order</button><div class="hint-s" style="margin-top:8px">Demo only. No payment details are requested or stored.</div>')}</div>`;
+}
+function wishHTML() {
+  const items = PRODUCTS.filter(p => S.wish.has(p.id));
+  if (!items.length) return `<div class="ok-big"><h1>Your wishlist is empty</h1><p>Tap the heart on a product to save it here.</p><button class="btn" data-act="home">Continue shopping</button></div>`;
+  return `<section class="section"><h2>Your wishlist (${items.length})</h2><div class="grid">${items.map(p => `
+    <article class="card"><div class="card-media" role="link" tabindex="0" data-act="open" data-pid="${p.id}" aria-label="${p.name}">${garment(p.type, p.color, p.name)}</div>
+    <div class="card-info"><button class="nm" data-act="open" data-pid="${p.id}">${p.name}</button><span class="pr">${money(p.price)}</span></div>
+    <button class="rm" data-act="unwish" data-pid="${p.id}">Remove from wishlist</button></article>`).join('')}</div></section>`;
+}
+function doneHTML() {
+  return `<div class="ok-big"><h1>Thank you!</h1><p>Your order #FL-1042 is confirmed. (Demo order, nothing was shipped.)</p><button class="btn" data-act="home">Back to the store</button></div>`;
+}
+const store = $('#store');
+function renderStore() {
+  if (!P) return;
+  let main = '';
+  if (S.view === 'home') main = homeHTML();
+  else if (S.view === 'pdp') main = pdpHTML();
+  else if (S.view === 'bag') main = bagHTML();
+  else if (S.view === 'checkout') main = checkoutHTML();
+  else if (S.view === 'done') main = doneHTML();
+  else if (S.view === 'wish') main = wishHTML();
+  const keep = window.scrollY;
+  store.dataset.f = featuresFor(lvF());
+  store.innerHTML = headerHTML() + `<main>${main}</main>` + footerHTML();
+  if (S.searchOpen) renderSearch();
+  markBugs();
+  window.scrollTo(0, keep);
+}
+const renderStoreKeep = renderStore;
+function renderAll() { updateHud(); renderStore(); }
+function renderSearch() {
+  const box = $('#sr'); if (!box) return;
+  const q = (S.f.q || '').trim().toLowerCase();
+  const res = q ? visibleProducts().filter(p => p.name.toLowerCase().includes(q)) : [];
+  box.replaceChildren(...res.map(p => h('button', { 'data-act': 'open', 'data-pid': p.id }, p.name + ' · ' + money(p.price))), ...(q && !res.length ? [h('div', { class: 'empty' }, 'No results for "' + q + '"')] : []));
+}
+function go(view, extra) { Object.assign(S, { view, msg: null, searchOpen: false }, extra || {}); renderStore(); window.scrollTo(0, 0); }
+
+/* ---------- normal store behaviour ---------- */
+store.addEventListener('input', e => {
+  const m = e.target.dataset && e.target.dataset.model;
+  if (!m) return;
+  S.f[m] = e.target.value;
+  if (m === 'q') renderSearch();
+});
+store.addEventListener('mouseover', e => {
+  if (S.navQuiet && !e.target.closest('nav.main')) { S.navQuiet = false; const n = store.querySelector('nav.main'); n && n.classList.remove('quiet'); }
+});
+store.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && S.navOpen) { S.navOpen = null; renderStore(); }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=link][data-act]')) { e.preventDefault(); e.target.click(); }
+  if (e.key === 'Enter' && e.target.matches('[data-model=promo]')) store.querySelector('[data-act=promo]').click();
+  if (e.key === 'Enter' && e.target.matches('[data-model=nl]')) store.querySelector('[data-act=subscribe]').click();
+});
+store.addEventListener('click', e => {
+  const hadMenu = S.navOpen;
+  if (hadMenu && !e.target.closest('.navitem')) S.navOpen = null;
+  const el = e.target.closest('[data-act]');
+  if (!el) { if (hadMenu && S.navOpen === null) renderStore(); return; }
+  const a = el.dataset.act, v = el.dataset.v, i = +el.dataset.i;
+  switch (a) {
+    case 'home': go('home', { pid: null }); break;
+    case 'logo': S.gender = null; S.cat = null; go('home', { pid: null }); break;
+    case 'navmenu': S.navOpen = hadMenu === el.dataset.g ? null : el.dataset.g; S.navQuiet = false; renderStore(); break;
+    case 'cat': S.gender = el.dataset.g || null; S.cat = el.dataset.c || null; S.navQuiet = true; go('home', { navOpen: null }); setTimeout(() => { const g = $('#grid'); g && g.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' }); }, 20); break;
+    case 'clearcat': S.gender = null; S.cat = null; renderStore(); break;
+    case 'nav': toast('No markdowns right now. Check back soon!'); break;
+    case 'shop': S.gender = null; S.cat = null; go('home'); setTimeout(() => { const g = $('#grid'); g && g.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' }); }, 20); break;
+    case 'open': S.pid = el.dataset.pid; go('pdp', { pid: el.dataset.pid, color: PBY[el.dataset.pid].color, size: null, colorBug: false }); break;
+    case 'search': S.searchOpen = !S.searchOpen; renderStore(); { const q = $('#q'); q && q.focus(); } break;
+    case 'wishlist': if (lvF() >= 6) go('wish'); else toast(S.wish.size ? `${S.wish.size} saved item(s)` : 'Your wishlist is empty'); break;
+    case 'unwish': S.wish.delete(el.dataset.pid); renderStore(); break;
+    case 'sizeguide': toast('Size guide: XS to XL, measured in inches'); break;
+    case 'account': toast('Sign-in is turned off in this demo'); break;
+    case 'bag': go('bag'); break;
+    case 'sort': S.sort = v; S.sortBug = false; renderStore(); break;
+    case 'filter': S.filter = v; S.filterBug = false; renderStore(); break;
+    case 'color': S.color = v; S.colorBug = false; renderStore(); break;
+    case 'size': S.size = v; S.msg = null; renderStore(); break;
+    case 'wish': S.wish.has(S.pid) ? S.wish.delete(S.pid) : S.wish.add(S.pid); renderStore(); break;
+    case 'add': {
+      if (!S.size) { S.msg = { k: 'err', t: 'Please select a size.' }; renderStore(); break; }
+      const ex = S.cart.find(x => x.pid === S.pid && x.color === S.color && x.size === S.size);
+      ex ? ex.qty = Math.min(10, ex.qty + 1) : S.cart.push({ pid: S.pid, color: S.color, size: S.size, qty: 1 });
+      S.msg = { k: 'ok', t: 'Added to your bag.' }; renderStore(); break;
+    }
+    case 'qplus': { const it = S.cart[i]; if (it) it.qty = Math.min(10, it.qty + 1); renderStore(); break; }
+    case 'qminus': { const it = S.cart[i]; if (it) it.qty = Math.max(1, it.qty - 1); renderStore(); break; }
+    case 'remove': S.cart.splice(i, 1); renderStore(); break;
+    case 'promo': {
+      const c = (S.f.promo || '').trim().toUpperCase();
+      if (!c) { S.msg = { k: 'err', t: 'Please enter a promo code.' }; renderStore(); break; }
+      if (c === 'FLOW10') { S.promo = 'ok'; S.msg = { k: 'ok', t: 'Code applied.' }; } else { S.promo = null; S.msg = { k: 'err', t: 'That code is not valid.' }; }
+      renderStore(); break;
+    }
+    case 'checkout': go('checkout'); break;
+    case 'place': {
+      const f = S.f;
+      if (!f.name || !f.addr || !f.city || !f.zip) { S.msg = { k: 'err', t: 'Please fill in all fields.' }; renderStore(); break; }
+      if (/^\d+$/.test(f.name.trim())) { S.msg = { k: 'err', t: 'Please enter a valid name.' }; renderStore(); break; }
+      if (!/^\d{5}$/.test(f.zip.trim())) { S.msg = { k: 'err', t: 'Please enter a valid 5-digit ZIP code.' }; renderStore(); break; }
+      S.cart = []; go('done'); break;
+    }
+    case 'subscribe': {
+      const v2 = (S.f.nl || '').trim();
+      if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v2)) S.nlMsg = { ok: true, t: 'Thanks for subscribing!' };
+      else S.nlMsg = { ok: false, t: 'Please enter a valid email address.' };
+      renderStore(); break;
+    }
+  }
+  if (hadMenu && S.navOpen === null && store.querySelector('.menu.open')) renderStore();
+});
+
+/* ---------- boot ---------- */
+/* login is by the name the trainee types; nothing is remembered between visitors, so the field always starts empty */
+lsDel('flowline_bughunt_last_name');
+// test hook (harmless in production): lets automated checks read state
+})();
+</script>
+</body>
+</html>
